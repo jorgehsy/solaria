@@ -1,0 +1,11 @@
+# Groups the automatic notes of each release by PR label.
+changelog:
+  categories:
+    - title: ✨ New
+      labels: [feature, enhancement]
+    - title: 🐛 Fixes
+      labels: [bug, fix]
+    - title: 📚 Documentation
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]
