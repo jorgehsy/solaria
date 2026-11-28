@@ -192,8 +192,6 @@ export class Scene implements SceneApi {
   private noteEls = new Map<string, { fade: number; card: HTMLDivElement | null; quiet: HTMLDivElement | null }>();
   /** Note cards and quiet lines on screen: the cards toggle, after the first-load wait. Hidden until the App says so. */
   private notesShown = false;
-  /** The cards toggle itself: off also drops the hover card and the dim/ghost look, for a clean map. */
-  private cardsOn = true;
   private readonly o: SceneOptions;
 
   constructor(o: SceneOptions) {
@@ -1602,14 +1600,8 @@ export class Scene implements SceneApi {
     this.notesShown = on;
     if (this.ok) this.placeLabels(this.cam.k);
   }
-  /** The cards toggle: off hides the hover card and draws failing Galaxies without the dim/ghost look. */
-  setCardsOn(on: boolean): void {
-    if (on === this.cardsOn) return;
-    this.cardsOn = on;
-    if (this.ok) { this.syncNotes(); this.showTip(); }
-  }
   private lookOf(repo: string): GalaxyNote | undefined {
-    return this.cardsOn ? this.notes.get(repo) : undefined;
+    return this.notes.get(repo);
   }
   private syncNotes() {
     for (const [repo, e] of this.noteEls) {
@@ -1733,7 +1725,7 @@ export class Scene implements SceneApi {
     this.showTip();
   }
   private showTip() {
-    const n = this.cardsOn ? this.hover ?? this.selected : null;
+    const n = this.hover ?? this.selected;
     if (!n) {
       this.tipFor = null;
       this.tipKey = "";

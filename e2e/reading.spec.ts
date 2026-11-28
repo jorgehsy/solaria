@@ -53,13 +53,9 @@ test("draws the Sun with its Planets' states and a Satellite", async ({ page }) 
     }
     await page.mouse.move(5, 5);
   }
-  // The cards toggle off hides the hover card too.
+  // The cards toggle off hides only the note cards: the hover card still shows.
   await page.getByRole("button", { name: /^Cards:/ }).click();
-  await page.mouse.move(720, 450);
-  await page.mouse.move(721, 451);
-  await page.waitForTimeout(400);
-  await expect(page.locator(".tip.on")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Cards:/ }).click();
+  await expect(page.getByRole("button", { name: /^Cards:/ })).toHaveAttribute("aria-pressed", "false");
   await expect(async () => {
     await page.mouse.move(720, 450);
     await page.mouse.move(721, 451);
