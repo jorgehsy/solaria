@@ -137,7 +137,7 @@ Welcome! Open an issue with what you found or what you would like. If you send a
 
 ## Support the project
 
-If Solaria is useful to you, you can support it with [GitHub Sponsors](https://github.com/sponsors/jorgehsy). A star on the repository also helps. Bug reports, ideas and pull requests are welcome too: see [Contributing](#contributing).
+If Solaria is useful to you, you can support it with [GitHub Sponsors](https://github.com/sponsors/jorgehsy), with any amount, once or every month. A star on the repository also helps. Bug reports, ideas and pull requests are welcome too: see [Contributing](#contributing).
 
 <p align="center">
   <a href="https://github.com/sponsors/jorgehsy"><img src="https://img.shields.io/badge/Sponsor_Solaria-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=GitHub-Sponsors&logoColor=white" alt="Sponsor Solaria on GitHub"></a>
@@ -145,7 +145,7 @@ If Solaria is useful to you, you can support it with [GitHub Sponsors](https://g
 
 ### Sponsors
 
-Thank you to the people who keep Solaria going. Sponsors from $10 a month, or $25 once, are listed here.
+Thank you to the people who keep Solaria going. Any amount helps, once or every month.
 
 *No sponsors yet. [Be the first!](https://github.com/sponsors/jorgehsy)*
 
