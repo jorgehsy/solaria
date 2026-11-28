@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyUniverse, issueKey } from "@solaria/universe";
 import type { Issue, Universe, UniverseEvent, View } from "@solaria/universe";
 import type { LiveSnapshot } from "@solaria/contract";
-import { Controller, GAP_MS, QUEUE_GAP } from "./controller.ts";
+import { Controller, GAP_MS, QUEUE_GAP, REPLAY_REST } from "./controller.ts";
 import type { SceneApi, Targets } from "./controller.ts";
 
 const REPO = "acme/web";
@@ -31,12 +31,12 @@ function snap(checkedAt: number, numbers: number[]): LiveSnapshot {
 
 /** A Scene stand-in that records what the controller asked of it. */
 class FakeScene implements SceneApi {
-  refreshes: { view: View; first: boolean; ev?: UniverseEvent }[] = [];
+  refreshes: { view: View; first: boolean; ev?: UniverseEvent; keepCam?: boolean }[] = [];
   played: UniverseEvent[] = [];
   tour = false;
   pendingTravel: (() => void) | null = null;
   ready() { return true; }
-  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent }) { this.refreshes.push({ view, ...opts }); }
+  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent; keepCam?: boolean }) { this.refreshes.push({ view, ...opts }); }
   fx(ev: UniverseEvent, done: () => void) { this.played.push(ev); done(); }
   touring() { return this.tour; }
   travelForEvent(_t: Targets, done: () => void) { this.pendingTravel = done; }
@@ -156,5 +156,77 @@ describe("Controller: live snapshots", () => {
     c.live(snap(T0, [1, 2]));
     expect(c.pending()).toBe(0);
     expect(c.getState().log).toEqual([]);
+  });
+});
+
+describe("Controller: timeline and replay", () => {
+  beforeEach(() => { vi.useFakeTimers({ now: T0 + 5 * MIN, toFake: ["Date", "setTimeout", "clearTimeout"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("puts each event of a snapshot on the timeline with the Universes around it", () => {
+    const { c } = setup();
+    c.live(snap(T0, [1]));
+    c.live(snap(T0 + MIN, [1, 2]));
+    const tl = c.getState().timeline;
+    expect(tl.map((e) => e.ev.type)).toEqual(["rift"]);
+    expect(Object.keys(tl[0]!.before.issues)).toEqual([issueKey(REPO, 1)]);
+    expect(Object.keys(tl[0]!.after.issues)).toEqual([issueKey(REPO, 1), issueKey(REPO, 2)]);
+  });
+
+  it("rebuilds the timeline from the server's history after a reload, only once", () => {
+    const { c } = setup();
+    c.live(snap(T0 + 2 * MIN, [1, 2, 3]));
+    c.seedHistory([uni(T0, [1]), uni(T0 + MIN, [1, 2]), uni(T0 + 2 * MIN, [1, 2, 3])]);
+    expect(c.getState().timeline.map((e) => e.ev.type)).toEqual(["rift", "rift"]);
+    c.seedHistory([uni(T0, []), uni(T0 + MIN, [9])]);
+    expect(c.getState().timeline).toHaveLength(2);
+  });
+
+  it("drops entries older than 3 hours", () => {
+    const { c } = setup();
+    c.live(snap(T0, [1]));
+    c.live(snap(T0 + MIN, [1, 2]));
+    c.pruneTimeline(T0 + MIN + 3 * 60 * MIN + 1);
+    expect(c.getState().timeline).toEqual([]);
+  });
+
+  it("replays an event on the map as it was, holds live events, then returns to the present", () => {
+    const { c, scene } = setup();
+    c.live(snap(T0, [1]));
+    c.live(snap(T0 + MIN, [1, 2]));
+    drain(c);
+    const id = c.getState().timeline[0]!.id;
+    scene.refreshes = [];
+    scene.played = [];
+    c.replay(id);
+    expect(c.getState().replay?.id).toBe(id);
+    // The moment before the event: #2 held back.
+    expect([...scene.refreshes[0]!.view.issues.keys()]).toEqual([issueKey(REPO, 1)]);
+    // A live snapshot during the replay is queued, not drawn or played.
+    c.live(snap(T0 + 2 * MIN, [1, 2, 3]));
+    expect(scene.refreshes).toHaveLength(1);
+    c.pump(1e13);
+    expect(c.pending()).toBe(1);
+    scene.pendingTravel?.();
+    expect(scene.played.map((e) => e.type)).toEqual(["rift"]);
+    expect([...scene.refreshes.at(-1)!.view.issues.keys()]).toEqual([issueKey(REPO, 1), issueKey(REPO, 2)]);
+    vi.advanceTimersByTime(REPLAY_REST);
+    expect(c.getState().replay).toBeNull();
+    expect(scene.refreshes.at(-1)).toMatchObject({ first: true, keepCam: true });
+    // Back in the present, the held live event plays.
+    c.pump(1e14);
+    expect(scene.played.map((e) => e.type)).toEqual(["rift", "rift"]);
+  });
+
+  it("ends a replay early on request and ignores its late callbacks", () => {
+    const { c, scene } = setup();
+    c.live(snap(T0, [1]));
+    c.live(snap(T0 + MIN, [1, 2]));
+    drain(c);
+    c.replay(c.getState().timeline[0]!.id);
+    c.endReplay();
+    expect(c.getState().replay).toBeNull();
+    const n = scene.played.length;
+    scene.pendingTravel?.();
+    expect(scene.played).toHaveLength(n);
   });
 });

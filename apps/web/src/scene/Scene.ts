@@ -494,9 +494,9 @@ export class Scene implements SceneApi {
   }
 
   /* ----- refresh: view -> scene objects + layout ----- */
-  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent }): void {
+  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent; keepCam?: boolean }): void {
     if (!this.ok) return;
-    const { first, ev } = opts;
+    const { first, ev, keepCam } = opts;
     this.vm = view;
     if (ev) this.claimFor(ev);
     for (const r of view.repos) if (!this.galaxies.has(r)) this.galaxies.set(r, this.makeGalaxy(r));
@@ -539,7 +539,7 @@ export class Scene implements SceneApi {
     // New objects start where they belong (an effect may move them right after).
     for (const s of this.suns.values()) if (s.fresh) { s.fresh = false; this.targetSun(s); s.x = s.tx; s.y = s.ty; }
     for (const n of this.nodes.values()) if (n.fresh) { n.fresh = false; this.targetNode(n); n.x = n.tx; n.y = n.ty; }
-    if (first) {
+    if (first && !keepCam) {
       this.introA = this.still() ? 1 : 0;
       const f = this.fitTarget();
       if (f) { Object.assign(this.cam, f); this.syncZoom(f); }

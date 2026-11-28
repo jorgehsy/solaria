@@ -280,6 +280,23 @@ Owner `acme`, three repos, 4 Maps, 26 Planets, 4 Gas issues, 30 issues in total 
 |---|---|---|
 | `convention.mapPrefix` | Map: | Prefix that makes an issue a Map; `Mapa: ` is also accepted (glossary). Artifact L366 |
 
+## 10. Timeline
+
+A line at the top centre with every event of the last 3 hours. Hover shows the event; a click replays it on the map as it was then.
+
+| key | English | notes |
+|---|---|---|
+| `timeline.aria` | Activity, last 3 hours | aria-label of the timeline |
+| `timeline.empty` | No activity in the last 3 hours | Shown on the empty line |
+| `timeline.now` | now | Right end of the line |
+| `timeline.hoursAgo` | ${h} h | Hour ticks: 3 h, 2 h, 1 h |
+| `timeline.more` | +${n} more | Last row of a marker's card when it holds more events than shown |
+| `timeline.replayHint` | Click to replay | Foot of a marker's card |
+| `timeline.markerAria` | Replay ${text}, ${ago} | aria-label of a marker (`${text}` is the log sentence with its tag, `${ago}` as `statusTip`: 3 min ago) |
+| `timeline.replaying` | Replaying · ${ago} | Pill under the line while a replay runs (`${ago}`: 42 min ago) |
+| `timeline.back` | Back to now | Button in that pill |
+| `timeline.backTitle` | Back to now (Esc) | Title of that button |
+
 ## Dropped
 
 - Spanish `Mapa:` text in titles: kept only as an accepted prefix, not shown.

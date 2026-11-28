@@ -14,6 +14,12 @@ const LOG_MAX = 5;
  * snapshot (laptop asleep), redraw quietly like a first load and only list the changes in the log.
  */
 export const GAP_MS = 10 * 60 * 1000;
+/** The timeline reaches back 3 hours. */
+export const TIMELINE_WINDOW = 3 * 60 * 60 * 1000;
+/** A safety cap on timeline entries, whatever the window holds. */
+const TIMELINE_MAX = 300;
+/** A replay rests this long on the landed event before going back to the present. */
+export const REPLAY_REST = 1800;
 
 /** What an event touched: lit when its log row is hovered, framed when the camera travels to it. */
 export interface Targets {
@@ -32,10 +38,23 @@ export interface LogEntry {
   targets: Targets;
 }
 
+/**
+ * One event on the timeline. It keeps the Universes from just before and just after its snapshot
+ * (shared references, never copies) so a click can redraw that moment and play the event again.
+ */
+export interface TimelineEntry {
+  id: string;
+  ev: UniverseEvent;
+  at: number;
+  before: Universe;
+  after: Universe;
+}
+
 /** What the Scene must do for the controller. The Scene owns PixiJS; the controller never touches it. */
 export interface SceneApi {
   ready(): boolean;
-  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent }): void;
+  /** `keepCam`: with `first`, snap everything in place but leave the camera where it is. */
+  refresh(view: View, opts: { first: boolean; ev?: UniverseEvent; keepCam?: boolean }): void;
   /** Play the animation; call `done` when it has landed so held state can be dropped. */
   fx(ev: UniverseEvent, done: () => void): void;
   touring(): boolean;
@@ -54,6 +73,10 @@ export interface ControllerState {
   checkedAt: number;
   /** Live mode: how often the server checks GitHub (ms); 0 until the first snapshot. */
   pollMs: number;
+  /** Every event of the last 3 hours, oldest first. */
+  timeline: TimelineEntry[];
+  /** The timeline entry being replayed, if any: the map shows that moment, not the present. */
+  replay: { id: string; at: number } | null;
 }
 
 /**
@@ -71,10 +94,13 @@ export class Controller {
   private first = true;
   private scene: SceneApi | null = null;
   private listeners = new Set<() => void>();
-  private state: ControllerState = { mode: "loading", status: { state: "loading" }, repos: [], log: [], checkedAt: 0, pollMs: 0 };
+  private state: ControllerState = { mode: "loading", status: { state: "loading" }, repos: [], log: [], checkedAt: 0, pollMs: 0, timeline: [], replay: null };
   private rng = seeded(Date.now() >>> 0);
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly reducedMotion: () => boolean;
+  /** Bumped when a replay starts or ends, so callbacks from an older one do nothing. */
+  private replayToken = 0;
+  private replayTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(opts: { reducedMotion: () => boolean }) {
     this.reducedMotion = opts.reducedMotion;
@@ -101,7 +127,7 @@ export class Controller {
 
   attachScene(scene: SceneApi | null): void {
     this.scene = scene;
-    if (scene && !this.first) scene.refresh(this.view(), { first: true });
+    if (scene && !this.first && !this.state.replay) scene.refresh(this.view(), { first: true });
   }
 
   view(): View {
@@ -149,6 +175,9 @@ export class Controller {
     }
     const prev = this.latest;
     const evs = diff(prev, next, next.at);
+    this.record(prev, next, evs);
+    // During a replay the map shows the past: new data is taken in and queued, and drawn when it ends.
+    const draw = !this.state.replay;
     if (opts.quiet) {
       // Events not played yet are listed too; nothing is animated or held back.
       const missed = [...(this.travelling ? [this.travelling] : []), ...this.queue, ...evs];
@@ -157,7 +186,7 @@ export class Controller {
       this.masks = emptyMasks();
       this.latest = next;
       this.set({ checkedAt: next.at });
-      this.scene?.refresh(this.view(), { first: true });
+      if (draw) this.scene?.refresh(this.view(), { first: true });
       this.pushLog(missed, false);
       return;
     }
@@ -165,7 +194,7 @@ export class Controller {
     this.latest = next;
     this.queue.push(...evs);
     this.set({ checkedAt: next.at });
-    this.scene?.refresh(this.view(), { first: false });
+    if (draw) this.scene?.refresh(this.view(), { first: false });
   }
 
   /** A demo-panel button. When there is nothing to act on, it plays the needed event first. */
@@ -184,7 +213,7 @@ export class Controller {
   }
 
   pump(now: number): void {
-    if (this.holding || !this.queue.length || now < this.nextAt) return;
+    if (this.holding || this.state.replay || !this.queue.length || now < this.nextAt) return;
     const ev = this.queue.shift();
     if (!ev) return;
     this.nextAt = now + QUEUE_GAP;
@@ -198,6 +227,8 @@ export class Controller {
         // A gap redraw while travelling already showed and logged this event.
         if (this.travelling !== ev) return;
         this.travelling = null;
+        // A replay cut the travel short: the event waits at the head of the queue until it ends.
+        if (this.state.replay) { this.queue.unshift(ev); return; }
         this.nextAt = performance.now() + QUEUE_GAP;
         this.play(ev);
       });
@@ -229,6 +260,84 @@ export class Controller {
     this.set({ log });
   }
 
+  /**
+   * Timeline entries for one snapshot's events, placed when Solaria saw them (the snapshot's time),
+   * not at the issue's creation: a reopened issue is a Rift now, even if it was opened last week.
+   */
+  private record(before: Universe, after: Universe, evs: readonly UniverseEvent[]): void {
+    if (!evs.length) return;
+    const seen = after.at || Date.now();
+    const rows = evs.map((ev): TimelineEntry => ({ id: Math.random().toString(36).slice(2), ev, at: seen, before, after }));
+    this.setTimeline([...this.state.timeline, ...rows]);
+  }
+  private setTimeline(rows: TimelineEntry[], now = Date.now()): void {
+    const timeline = rows.filter((e) => now - e.at < TIMELINE_WINDOW).sort((a, b) => a.at - b.at).slice(-TIMELINE_MAX);
+    this.set({ timeline });
+  }
+
+  /**
+   * After a reload: rebuild the timeline from the Universes the server kept (oldest first). Each
+   * neighbouring pair is diffed like live snapshots. Does nothing once the timeline has entries.
+   */
+  seedHistory(universes: readonly Universe[]): void {
+    if (this.state.timeline.length) return;
+    const rows: TimelineEntry[] = [];
+    for (let i = 1; i < universes.length; i++) {
+      const a = universes[i - 1], b = universes[i];
+      if (!a || !b || b.at > this.latest.at) continue;
+      const seen = b.at;
+      for (const ev of diff(a, b, seen)) rows.push({ id: Math.random().toString(36).slice(2), ev, at: seen, before: a, after: b });
+    }
+    if (rows.length) this.setTimeline(rows);
+  }
+
+  /**
+   * Play a timeline event again: redraw the map as it was right after that snapshot with the event
+   * held back, fly to it, play it, rest, then go back to the present. Live events wait in the queue.
+   */
+  replay(id: string): void {
+    const e = this.state.timeline.find((x) => x.id === id);
+    const scene = this.scene;
+    if (!e || !scene || !scene.ready()) return;
+    clearTimeout(this.replayTimer);
+    const token = ++this.replayToken;
+    this.set({ replay: { id: e.id, at: e.at } });
+    const masks = emptyMasks();
+    holdFor(e.before, e.after, [e.ev], masks);
+    scene.refresh(viewOf(e.after, masks), { first: true, keepCam: true });
+    const t = this.targetsOf(e.ev, e.after);
+    scene.travelForEvent(t, () => {
+      if (token !== this.replayToken) return;
+      release(e.ev, masks);
+      const animate = !this.reducedMotion();
+      scene.refresh(viewOf(e.after, masks), { first: false, ev: animate ? e.ev : undefined });
+      const done = () => {
+        if (token !== this.replayToken) return;
+        settle(e.ev, masks);
+        scene.refresh(viewOf(e.after, masks), { first: false });
+        this.replayTimer = setTimeout(() => { if (token === this.replayToken) this.endReplay(); }, REPLAY_REST);
+      };
+      if (animate) scene.fx(e.ev, done);
+      else done();
+    });
+  }
+
+  /** Back to the present (Esc, or on its own after the replayed event lands). */
+  endReplay(): void {
+    if (!this.state.replay) return;
+    this.replayToken++;
+    clearTimeout(this.replayTimer);
+    this.set({ replay: null });
+    this.scene?.refresh(this.view(), { first: true, keepCam: true });
+    this.nextAt = performance.now() + QUEUE_GAP;
+  }
+
+  /** Drop timeline entries older than 3 hours. */
+  pruneTimeline(now = Date.now()): void {
+    const tl = this.state.timeline;
+    if (tl.some((e) => now - e.at >= TIMELINE_WINDOW)) this.setTimeline(tl, now);
+  }
+
   /** Drop rows older than the log window, keeping at least the newest. */
   pruneLog(now = Date.now()): void {
     const log = this.state.log;
@@ -241,7 +350,8 @@ export class Controller {
     if (e) e.fresh = false;
   }
 
-  targetsOf(ev: UniverseEvent): Targets {
+  /** What an event touched, read from `u` (default: the present) for where its issues live. */
+  targetsOf(ev: UniverseEvent, u?: Universe): Targets {
     const t: Targets = { issues: [], maps: [], repos: [ev.repo], prs: [] };
     switch (ev.type) {
       case "bigbang": t.maps.push(ev.map); t.issues.push(...ev.kids); break;
@@ -251,9 +361,10 @@ export class Controller {
       case "supernova": t.prs.push(ev.pr); t.issues.push(...ev.issues); break;
       case "prgone": t.prs.push(ev.pr); break;
     }
-    const v = this.view();
+    const v = u ? null : this.view();
+    const base = u ?? this.latest;
     for (const k of t.issues) {
-      const i = v.issues.get(k) ?? this.latest.issues[k];
+      const i = v?.issues.get(k) ?? base.issues[k];
       if (i?.map) t.maps.push(i.map);
       t.repos.push(i ? i.repo : repoOf(k));
     }
