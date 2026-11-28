@@ -98,6 +98,10 @@ export type ServerSnapshot = z.infer<typeof ServerSnapshot>;
 export const FreshNote = z.strictObject({ checkedAt: z.number(), pollMs: z.number() });
 export type FreshNote = z.infer<typeof FreshNote>;
 
+/** `GET /api/history`: the Universes that changed in the last 3 hours, oldest first (the last is the current one). */
+export const History = z.strictObject({ universes: z.array(UniverseData) });
+export type History = z.infer<typeof History>;
+
 /** SSE event names on `GET /api/events`. */
 export const SSE_SNAPSHOT = "snapshot";
 export const SSE_FRESH = "fresh";

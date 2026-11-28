@@ -142,6 +142,18 @@ export const S = {
     },
     fade: { tag: "Fade", text: (pr: number) => `PR #${pr} closed without merging` },
   },
+  timeline: {
+    aria: "Activity, last 3 hours",
+    empty: "No activity in the last 3 hours",
+    now: "now",
+    hoursAgo: (h: number) => `${h} h`,
+    more: (n: number) => `+${n} more`,
+    replayHint: "Click to replay",
+    markerAria: (text: string, ago: string) => `Replay ${text}, ${ago}`,
+    replaying: (ago: string) => `Replaying · ${ago}`,
+    back: "Back to now",
+    backTitle: "Back to now (Esc)",
+  },
   demo: {
     title: "Demo mode",
     kbd: "D",

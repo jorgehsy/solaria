@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ServerSnapshot } from "@solaria/contract";
+import { History, ServerSnapshot } from "@solaria/contract";
 import type { DemoEventKind } from "@solaria/universe";
 import { Controller } from "./live/controller.ts";
 import { followLive } from "./live/sse.ts";
@@ -10,6 +10,7 @@ import { S } from "./ui/strings.ts";
 import { Header } from "./ui/Header.tsx";
 import { Legend } from "./ui/Legend.tsx";
 import { ActivityLog } from "./ui/ActivityLog.tsx";
+import { Timeline } from "./ui/Timeline.tsx";
 import { DemoPanel } from "./ui/DemoPanel.tsx";
 import { Search } from "./ui/Search.tsx";
 import { Tooltip } from "./ui/Tooltip.tsx";
@@ -101,9 +102,14 @@ export function App() {
       else {
         controller.live(snap);
         unfollow = followLive(controller);
+        // The timeline after a reload: the server keeps the Universes of the last 3 hours.
+        void fetch("/api/history")
+          .then(async (res) => History.parse(await res.json()))
+          .then((h) => { if (alive) controller.seedHistory(h.universes); })
+          .catch(() => undefined);
       }
     })();
-    const prune = setInterval(() => controller.pruneLog(), 20_000);
+    const prune = setInterval(() => { controller.pruneLog(); controller.pruneTimeline(); }, 20_000);
     return () => {
       alive = false;
       unfollow?.();
@@ -144,6 +150,8 @@ export function App() {
   const highlight = useCallback((t: Targets | null) => sceneRef.current?.highlight(t), []);
   const go = useCallback((t: Targets) => sceneRef.current?.travel(t, 800), []);
   const seen = useCallback((id: string) => controller.markLogSeen(id), []);
+  const replay = useCallback((id: string) => { sceneRef.current?.tourStop(); controller.replay(id); }, []);
+  const back = useCallback(() => controller.endReplay(), []);
   const tourOnRef = useRef(tourOn);
   useEffect(() => { tourOnRef.current = tourOn; }, [tourOn]);
   // With the Auto tour on, a demo event starts the tour at once so the camera frames it.
@@ -228,6 +236,7 @@ export function App() {
       if (k === "c" || k === "C") { setCards(!cardsOn); e.preventDefault(); return; }
       if (k === "d" || k === "D") { setDemoOpen((o) => !o); e.preventDefault(); return; }
       if (k === "Escape") {
+        if (controller.getState().replay) { controller.endReplay(); e.preventDefault(); return; }
         if (fs === "css") { setFs(null); e.preventDefault(); return; }
         if (demoOpen) { setDemoOpen(false); demoBtn.current?.focus(); return; }
         s?.closeTip();
@@ -268,6 +277,7 @@ export function App() {
         <button className="tool" type="button" aria-label={S.tool.recenter} title={S.tool.recenter} onClick={() => sceneRef.current?.recenter()}><IconFit /></button>
         <button className="tool tool-fs" type="button" aria-label={fsLabel} title={fsLabel} onClick={toggleFs}>{fs ? <IconCollapse /> : <IconExpand />}</button>
       </div>
+      <Timeline timeline={state.timeline} replay={state.replay} onReplay={replay} onBack={back} />
       <ActivityLog log={state.log} reducedMotion={still()} onHover={highlight} onGo={go} onSeen={seen} />
       <Legend />
       {searchOpen && <Search searchables={() => sceneRef.current?.searchables() ?? []} onChoose={choose} onClose={closeSearch} />}

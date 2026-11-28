@@ -62,3 +62,26 @@ test("pinch zoom never falls through to the browser's page zoom", async ({ page 
   });
   expect(prevented).toEqual({ canvas: true, label: true, panel: true, atLimit: true });
 });
+
+test("the timeline shows each event; hover shows it and a click replays it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".lab-map")).toHaveCount(4);
+  const tl = page.getByRole("region", { name: "Activity, last 3 hours" });
+  await expect(tl).toContainText("No activity in the last 3 hours");
+  await page.keyboard.press("d");
+  await page.locator("button[data-ev=rift]").click();
+  await expect(page.locator(".log li").first()).toContainText("Rift");
+  const mark = tl.getByRole("button", { name: /^Replay Rift: New issue #/ });
+  await expect(mark).toBeVisible();
+  await mark.hover();
+  await expect(tl.locator(".tl-card")).toContainText("Click to replay");
+  await mark.click();
+  const pill = tl.getByRole("status");
+  await expect(pill).toContainText("Replaying ·");
+  // The replay ends on its own after the event lands.
+  await expect(pill).toBeHidden({ timeout: 10_000 });
+  await mark.click();
+  await expect(pill).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pill).toBeHidden();
+});

@@ -17,6 +17,8 @@ All notable changes to Solaria. The format follows [Keep a Changelog](https://ke
   - Focus + Horizon layout for many repos (#25).
   - Finish: copy-deck test, hourly points budget for the poller, smoke test against the real GitHub API in CI, license and repo docs (#26).
 
+- Timeline of the last 3 hours, top centre: a marker per event, hover shows it, a click replays it on the map as it was then (Esc goes back to now). The server keeps the Universes that changed in the last 3 hours (`GET /api/history`) so the timeline survives a reload.
+
 ### Fixed
 
 - Pinch and ctrl+wheel zoom no longer fall through to the browser's page zoom (which blurred the text) over labels, UI panels, at the zoom limits, or on Safari trackpads.

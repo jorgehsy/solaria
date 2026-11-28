@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { SSE_FRESH, SSE_SNAPSHOT } from "@solaria/contract";
-import type { ServerSnapshot } from "@solaria/contract";
+import type { History, ServerSnapshot, UniverseData } from "@solaria/contract";
 
 /** What the live stream needs from the poller. */
 export interface LiveFeed {
@@ -16,6 +16,8 @@ export interface AppOptions {
   snapshot: () => ServerSnapshot;
   /** Live mode: the poller behind the SSE stream. Demo mode has none. */
   feed?: LiveFeed;
+  /** Live mode: the Universes that changed in the last 3 hours, oldest first (the timeline after a reload). */
+  history?: () => UniverseData[];
   /** The built web app to serve, if any (`pnpm start`). In `pnpm dev` Vite serves it instead. */
   webDist?: string;
   /** SSE keep-alive comment interval. */
@@ -27,6 +29,10 @@ export function createApp(opts: AppOptions): express.Express {
   app.disable("x-powered-by");
   app.get("/api/snapshot", (_req, res) => {
     res.json(opts.snapshot());
+  });
+  app.get("/api/history", (_req, res) => {
+    const body: History = { universes: opts.history?.() ?? [] };
+    res.json(body);
   });
 
   // One stream carries the live picture (ADR 0003): the full snapshot on connect and on every

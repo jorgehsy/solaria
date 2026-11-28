@@ -11,9 +11,9 @@ GitHub GraphQL ──> apps/server ──SSE snapshot──> apps/web
 |---|---|
 | `apps/server/src/config` | Reads `solaria.config.json` and `.env`, picks the token per owner. |
 | `apps/server/src/github` | The one GraphQL query per repo and the client that maps failures to the five error codes. |
-| `apps/server/src/live` | The shared poller: cadence, rate-limit budget, last good data. |
+| `apps/server/src/live` | The shared poller: cadence, rate-limit budget, last good data, the last 3 hours of changed Universes (timeline after a reload). |
 | `apps/server/src/snapshot` | The builder: a pure function from GitHub replies to a snapshot. |
-| `apps/web/src/live` | SSE client and the controller: latest snapshot, event queue (one per 1.5 s), 10-minute quiet redraw. |
+| `apps/web/src/live` | SSE client and the controller: latest snapshot, event queue (one per 1.5 s), 10-minute quiet redraw, the 3-hour timeline and its replays. |
 | `apps/web/src/scene` | `Scene`: one plain TypeScript class that owns PixiJS, GSAP and d3 and draws every frame. |
 | `apps/web/src/ui` | React overlays (header, tools, search, Activity log, legend, tooltip, cards) and `strings.ts`. |
 | `packages/contract` | zod schemas shared by server and web: snapshot, statuses, error codes, config. |

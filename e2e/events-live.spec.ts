@@ -30,6 +30,17 @@ test("a changed live snapshot plays a Rift and a Close, each with its log line",
   await expect(page.locator(".lab-gal")).toHaveText(/2 open/);
 });
 
+test("the timeline keeps live events across a reload, from the server's history", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".lab-gal")).toHaveText(/2 open/);
+  await setIssues([...BASE, { number: 4, title: "Timeline check" }]);
+  const tl = page.getByRole("region", { name: "Activity, last 3 hours" });
+  await expect(tl.getByRole("button", { name: /^Replay Rift: New issue #4/ })).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(page.locator(".lab-gal")).toHaveText(/3 open/);
+  await expect(tl.getByRole("button", { name: /^Replay Rift: New issue #4/ })).toBeVisible();
+});
+
 test("search finds a live issue by number and by title", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".lab-gal")).toHaveText(/2 open/);

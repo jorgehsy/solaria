@@ -1,4 +1,4 @@
-import type { ErrorCode, LiveSnapshot, RepoStatus, UniverseStatus } from "@solaria/contract";
+import type { ErrorCode, LiveSnapshot, RepoStatus, UniverseData, UniverseStatus } from "@solaria/contract";
 import type { FetchResult, RateInfo } from "../github/client.ts";
 import type { RepoReply } from "../github/query.ts";
 import type { TokenChoice } from "../config/tokens.ts";
@@ -10,6 +10,10 @@ const BACKOFF_MAX_MS = 30 * 60_000;
 const HOUR = 60 * 60_000;
 /** GraphQL points Solaria may spend per hour, leaving room for other tools on the same account (spec section 4). */
 export const POINTS_PER_HOUR = 1_500;
+/** How far back the timeline reaches: the server keeps every Universe that changed in this window. */
+export const HISTORY_MS = 3 * HOUR;
+/** A safety cap on kept Universes, whatever the window holds. */
+export const HISTORY_MAX = 60;
 
 export interface PollerOptions {
   tokens: TokenChoice[];
@@ -52,6 +56,8 @@ export class Poller {
   private running = false;
   private polling: Promise<void> | null = null;
   private lastKey = "";
+  private lastUniverseKey = "";
+  private past: UniverseData[] = [];
   private current: LiveSnapshot;
   private pausedUntil = 0;
   private failures = 0;
@@ -86,6 +92,20 @@ export class Poller {
 
   snapshot(): LiveSnapshot {
     return this.current;
+  }
+
+  /** The Universes that changed in the last HISTORY_MS, oldest first, so a reloaded browser can rebuild its timeline. */
+  history(): UniverseData[] {
+    this.prunePast();
+    return this.past.slice();
+  }
+  private prunePast() {
+    const from = this.o.now() - HISTORY_MS;
+    let i = 0;
+    // Keep the newest Universe older than the window too: it is the "before" of the first change inside it.
+    while (i < this.past.length - 1 && (this.past[i + 1]?.at ?? 0) < from) i++;
+    if (i) this.past.splice(0, i);
+    if (this.past.length > HISTORY_MAX) this.past.splice(0, this.past.length - HISTORY_MAX);
   }
 
   subscribe(fn: (e: PollerEvent) => void): () => void {
@@ -203,6 +223,7 @@ export class Poller {
     this.current = next;
     if (key !== this.lastKey) {
       this.lastKey = key;
+      this.remember(next.universe);
       this.emit({ kind: "snapshot", snapshot: next });
     } else this.emit({ kind: "fresh", checkedAt: this.checkedAt, pollMs: next.pollMs });
   }
@@ -219,6 +240,15 @@ export class Poller {
       pollMs: this.cadence(),
       universe: buildUniverse(this.repos.map((r) => r.repo), replies, this.checkedAt),
     };
+  }
+
+  private remember(u: UniverseData) {
+    if (!u.at) return;
+    const k = JSON.stringify({ ...u, at: 0 });
+    if (k === this.lastUniverseKey) return;
+    this.lastUniverseKey = k;
+    this.past.push(u);
+    this.prunePast();
   }
 
   private emit(e: PollerEvent) {

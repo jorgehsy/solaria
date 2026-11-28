@@ -66,6 +66,25 @@ describe("Poller", () => {
     expect(seen).toEqual(["snapshot", "fresh", "snapshot"]);
   });
 
+  it("keeps every Universe that changed in the last 3 hours for the timeline, plus the one just before", async () => {
+    const answers = [[1], [1], [1, 2], [1, 2, 3], [1, 2, 3, 4]].map((ns) => ok("acme/web", ns));
+    const { p, advance } = setup([tok("acme/web")], { "acme/web": answers });
+    expect(p.history()).toEqual([]);
+    await p.pollOnce(); // [1]
+    advance(60_000);
+    await p.pollOnce(); // unchanged
+    advance(60_000);
+    await p.pollOnce(); // [1,2]
+    expect(p.history().map((u) => Object.keys(u.issues).length)).toEqual([1, 2]);
+    advance(4 * 60 * 60_000);
+    await p.pollOnce(); // [1,2,3]
+    advance(60_000);
+    await p.pollOnce(); // [1,2,3,4]
+    // [1] fell out of the window; [1,2] stays as the "before" of the first change inside it.
+    expect(p.history().map((u) => Object.keys(u.issues).length)).toEqual([2, 3, 4]);
+    expect(p.history().at(-1)).toEqual(p.snapshot().universe);
+  });
+
   it("polls every 60 s with a browser open and every 5 min without", () => {
     const { p } = setup([tok("acme/web")], {});
     expect(p.nextDelay()).toBe(300_000);

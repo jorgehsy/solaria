@@ -46,7 +46,7 @@ if (setup.mode === "live") {
     suggest: (repo, token) => suggestRepo(repo, token, { apiUrl }), fastMs,
   });
   poller.start();
-  app = createApp({ snapshot: () => poller.snapshot(), feed: poller, webDist });
+  app = createApp({ snapshot: () => poller.snapshot(), feed: poller, history: () => poller.history(), webDist });
 } else {
   app = createApp({ snapshot: () => ({ mode: "demo" }), webDist });
 }

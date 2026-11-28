@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { ServerSnapshot } from "@solaria/contract";
+import { History, ServerSnapshot } from "@solaria/contract";
 import type { LiveSnapshot } from "@solaria/contract";
 import { createApp } from "./app.ts";
 import type { LiveFeed } from "./app.ts";
@@ -22,7 +22,7 @@ const feed: LiveFeed = {
 };
 
 beforeAll(async () => {
-  server = createApp({ snapshot: () => current, feed }).listen(0, "127.0.0.1");
+  server = createApp({ snapshot: () => current, feed, history: () => [live(1).universe, live(2).universe] }).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -32,6 +32,13 @@ describe("GET /api/snapshot", () => {
   it("returns the snapshot in the contract's shape", async () => {
     const res = await fetch(`${base}/api/snapshot`);
     expect(ServerSnapshot.parse(await res.json())).toEqual(live(1));
+  });
+});
+
+describe("GET /api/history", () => {
+  it("returns the kept Universes, oldest first", async () => {
+    const res = await fetch(`${base}/api/history`);
+    expect(History.parse(await res.json()).universes.map((u) => u.at)).toEqual([1, 2]);
   });
 });
 
