@@ -90,7 +90,7 @@ test("rejected token: no Galaxies, one centred card with the .env line", async (
   await expect(page.locator(".lab-gal")).toHaveCount(0);
 });
 
-test("cards toggle: cards wait 4 s on first load; off hides cards and the ghost look, and stays off after reload", async ({ page }) => {
+test("cards toggle: cards wait 4 s on first load; off hides note cards but keeps the ghost look, and stays off after reload", async ({ page }) => {
   await page.goto("/");
   const card = note(page, "errs/lib");
   await expect(card).toContainText("No access");
@@ -102,8 +102,8 @@ test("cards toggle: cards wait 4 s on first load; off hides cards and the ghost 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".lab-note:visible, .lab-quiet:visible")).toHaveCount(0);
-  // Off also drops the ghost/dim look.
-  await expect(page.locator('.lab-gal[data-look="ghost"]')).toHaveCount(0);
+  // The ghost/dim look stays: without notes it is the only sign of trouble.
+  await expect(page.locator('.lab-gal[data-look="ghost"]')).toHaveCount(2);
 
   await page.reload();
   await expect(note(page, "errs/lib")).toContainText("No access");
