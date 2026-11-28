@@ -1,0 +1,23 @@
+name: 🐛 Something is broken
+description: Report a bug
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Solaria version
+      placeholder: v1.0.0
+  - type: input
+    attributes:
+      label: Browser, system and Node version
+      placeholder: Chrome 140 on macOS, Node 22.12
+  - type: textarea
+    attributes:
+      label: Server log or browser console errors
+      description: Never paste your token. The startup log only shows variable names.
+      render: text

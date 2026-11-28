@@ -4,8 +4,11 @@ All notable changes to Solaria. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-28
+
 ### Added
 
+- Repo ready for sponsors and promotion: logo, README with demo GIF and screenshots, Sponsor button (`.github/FUNDING.yml`), issue and PR templates, and a release workflow that publishes a GitHub release when a `v*` tag is pushed.
 - First version (v1), built in nine slices (#17):
   - Demo Universe (`acme`, 3 Galaxies, 4 Maps) that runs in the browser when `solaria.config.json` is missing (#18).
   - Config and token loading: `solaria.config.json`, `GITHUB_TOKEN` and per-owner `GITHUB_TOKEN_<OWNER>`, no fallback between them (#19).
@@ -22,3 +25,6 @@ All notable changes to Solaria. The format follows [Keep a Changelog](https://ke
 ### Fixed
 
 - Pinch and ctrl+wheel zoom no longer fall through to the browser's page zoom (which blurred the text) over labels, UI panels, at the zoom limits, or on Safari trackpads.
+
+[Unreleased]: https://github.com/jorgehsy/solaria/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jorgehsy/solaria/releases/tag/v1.0.0
