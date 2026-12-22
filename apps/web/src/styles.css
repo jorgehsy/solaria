@@ -187,7 +187,7 @@ h1 { margin: 2px 0 0; font-size: 30px; line-height: 1.1; font-weight: 500; lette
 .g-blocked { background: var(--orange); border-radius: 2px; transform: rotate(45deg) scale(0.82); }
 .g-review { box-shadow: inset 0 0 0 1.5px var(--blue-text); background: radial-gradient(circle, var(--blue-text) 0 2px, transparent 2.5px); }
 .g-gas { width: 14px; height: 9px; background: radial-gradient(closest-side, rgba(255, 90, 74, 0.55), transparent); }
-.g-checks { background: conic-gradient(var(--ok) 0 30%, transparent 0 34%, var(--sky) 0 64%, transparent 0 68%, var(--ink-muted) 0 96%, transparent 0); -webkit-mask: radial-gradient(circle, transparent 0 2.5px, #000 3px); mask: radial-gradient(circle, transparent 0 2.5px, #000 3px); }
+.g-checks { width: 13px; height: 9px; background: radial-gradient(circle, #000 0 2.2px, var(--ice) 2.6px 3.2px, transparent 3.6px), radial-gradient(closest-side, var(--sky), transparent); }
 .g-sat { position: relative; box-shadow: inset 0 0 0 1.5px var(--ink-muted); }
 .g-sat::after { content: ""; position: absolute; right: -4px; top: -3px; width: 4px; height: 4px; border-radius: 9999px; background: var(--agent); box-shadow: 0 0 6px var(--agent); }
 @media (max-width: 1240px) { .legend { display: none; } }

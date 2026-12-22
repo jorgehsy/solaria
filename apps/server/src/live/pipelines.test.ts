@@ -145,6 +145,7 @@ describe("PipelineReader", () => {
     expect(s.logs).toHaveLength(1);
     expect(s.logs[0]).toContain("acme/web");
     expect(s.logs[0]).toContain("Actions read");
+    expect(s.logs[0]).toContain("so no black holes for it");
     expect(s.logs[0]).not.toContain("secret-token");
     s.advance(5 * 60_000);
     await s.round();
@@ -205,5 +206,86 @@ describe("PipelineReader", () => {
     s.reader.addWatcher();
     await s.fire();
     expect(s.next()).toBeCloseTo(5_000 / 60);
+  });
+});
+
+describe("PipelineReader: a failed Pipeline after its pull request closes", () => {
+  const failed = (id: number, over: Partial<ActionsRun> = {}) => run(id, "completed", { conclusion: "failure", ...over });
+  /** A reader whose clock is `after` ms past the end of the run, having published once. */
+  async function published(first: ActionsRun, after = 60_000) {
+    const s = setup();
+    s.advance(Date.parse(at) + after - 1_000_000);
+    s.world.runs = good([first]);
+    await s.round();
+    return s;
+  }
+
+  it("stays, unchanged and without GitHub requests, until 30 minutes after it ended", async () => {
+    const s = await published(failed(7));
+    const before = s.reader.current();
+    s.world.repos = [web()];
+    await s.round();
+    expect(s.calls).toEqual([]);
+    expect(s.reader.current()).toEqual(before);
+    expect(s.sent).toHaveLength(1);
+    s.advance(29 * 60_000 - 1);
+    await s.round();
+    expect(s.reader.current()).toEqual(before);
+    s.advance(1);
+    await s.round();
+    expect(s.calls).toEqual([]);
+    expect(s.reader.current()).toEqual([]);
+    expect(s.sent.at(-1)).toEqual([]);
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it("expires on the regular timer when no pull request is left open", async () => {
+    const s = await published(failed(7));
+    s.world.repos = [web()];
+    s.reader.addWatcher();
+    await s.fire();
+    expect(s.next()).toBe(10_000);
+    s.advance(30 * 60_000);
+    await s.fire();
+    expect(s.sent.at(-1)).toEqual([]);
+    expect(s.next()).toBe(10_000);
+  });
+
+  it.each([["running", run(7)], ["passed", run(7, "completed")]])("drops a %s one at once", async (_name, first) => {
+    const s = await published(first);
+    s.world.repos = [web()];
+    await s.round();
+    expect(s.reader.current()).toEqual([]);
+  });
+
+  it("does not duplicate it when the pull request reopens", async () => {
+    const s = await published(failed(7));
+    s.world.repos = [web()];
+    await s.round();
+    s.world.repos = [web(pr(1))];
+    await s.round();
+    expect(s.reader.current().map((p) => p.key)).toEqual(["acme/web@7"]);
+  });
+
+  it("is replaced by a newer run of the workflow while the pull request is open", async () => {
+    const s = await published(failed(7));
+    s.world.runs = good([run(8), failed(7)]);
+    await s.round();
+    expect(s.reader.current().map((p) => p.key)).toEqual(["acme/web@8"]);
+  });
+
+  it("keeps the order by pull request among the open ones", async () => {
+    const s = setup();
+    s.advance(Date.parse(at) - 1_000_000);
+    s.world.repos = [web(pr(1), pr(2, "other"))];
+    s.world.runs = good([failed(7), run(8, "in_progress", { head_branch: "other" }), failed(9, { workflow_id: 2, name: "Deploy" })]);
+    await s.round();
+    const order = s.reader.current().map((p) => p.key);
+    expect(order).toEqual(["acme/web@7", "acme/web@9", "acme/web@8"]);
+    s.world.repos = [web(pr(2, "other"))];
+    await s.round();
+    await s.round();
+    expect(s.reader.current().map((p) => p.key)).toEqual(order);
+    expect(s.sent).toHaveLength(1);
   });
 });

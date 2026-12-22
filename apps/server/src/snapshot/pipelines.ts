@@ -16,6 +16,8 @@ export interface OpenPrs {
 export interface SelectedRun {
   repo: string;
   pr: number;
+  title: string;
+  prUrl: string;
   run: ActionsRun;
 }
 export interface PipelineInput {
@@ -53,7 +55,7 @@ export function selectRuns(prs: readonly OpenPrs[], runs: ReadonlyMap<string, Ac
         const kept = newest.get(run.workflow_id);
         if (!kept || newestFirst(run, kept) < 0) newest.set(run.workflow_id, run);
       }
-      for (const run of newest.values()) out.push({ repo, pr: pr.number, run });
+      for (const run of newest.values()) out.push({ repo, pr: pr.number, title: pr.title, prUrl: pr.url, run });
     }
   }
   return out.sort((a, b) => text(a.repo, b.repo) || a.pr - b.pr || text(a.run.name ?? "", b.run.name ?? "") || a.run.workflow_id - b.run.workflow_id);
@@ -118,14 +120,14 @@ function expected(listed: readonly ActionsJob[], reference: readonly ActionsJob[
 }
 
 export function buildPipelines({ prs, runs, jobs }: PipelineInput): Pipeline[] {
-  return selectRuns(prs, runs).map(({ repo, pr, run }) => {
+  return selectRuns(prs, runs).map(({ repo, pr, title, prUrl, run }) => {
     const all = runs.get(repo) ?? [];
     const listed = jobs.get(run.id) ?? [];
     const state = stageState(run.status, run.conclusion);
     const done = run.status === "completed";
     const reference = done ? undefined : latestSuccess(all, run.workflow_id);
     return {
-      key: `${repo}@${run.id}`, repo, pr: prKey(repo, pr), name: run.name ?? "", branch: run.head_branch ?? "", url: run.html_url, state,
+      key: `${repo}@${run.id}`, repo, pr: prKey(repo, pr), name: run.name ?? "", branch: run.head_branch ?? "", url: run.html_url, title, prUrl, state,
       startedAt: state === "waiting" ? 0 : time(run.run_started_at),
       endedAt: done ? time(run.updated_at) : 0,
       usualMs: usualMs(all, run.workflow_id),

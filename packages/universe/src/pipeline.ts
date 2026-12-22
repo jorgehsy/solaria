@@ -19,6 +19,9 @@ export interface Pipeline {
   name: string;
   branch: string;
   url: string;
+  /** The pull request's own title and page: a failed Pipeline outlives it on screen. */
+  title: string;
+  prUrl: string;
   state: StageState;
   startedAt: number;
   endedAt: number;
@@ -26,12 +29,18 @@ export interface Pipeline {
   stages: Stage[];
 }
 
-/** The Ring's segments for one pull request: one per stage, in order, skipped ones left out. */
-export function ringOf(pipelines: readonly Pipeline[]): StageState[] {
-  return pipelines.flatMap((p) => {
-    const shown = p.stages.filter((s) => s.state !== "skipped").map((s) => s.state);
-    return shown.length || p.state === "skipped" ? shown : [p.state];
-  });
+/** How long a failed Pipeline stays on screen, counted from its end. */
+export const FAILURE_STAYS_MS = 30 * 60_000;
+
+/** Whether a failed Pipeline is still recent enough to show. */
+export function freshFailure(p: Pick<Pipeline, "state" | "endedAt">, now: number): boolean {
+  return p.state === "failed" && now - p.endedAt < FAILURE_STAYS_MS;
+}
+
+/** What a pull request's black hole shows: "failed" wins over "running"; null means no black hole. */
+export function holeOf(pipelines: readonly Pipeline[], now: number): "running" | "failed" | null {
+  if (pipelines.some((p) => freshFailure(p, now))) return "failed";
+  return pipelines.some((p) => p.state === "running" || p.state === "waiting") ? "running" : null;
 }
 
 /** Pipelines by pull request, each list in a stable order (by workflow name). */
@@ -176,7 +185,7 @@ function madeUpRun(pr: PullRequest, o: { startedAt: number; fails: boolean; /** 
   });
   const state: StageState = now < at(fails ? failedAt : DEMO_RUN) ? "running" : fails ? "failed" : "passed";
   return {
-    key: `${pr.repo}@${runId}`, repo: pr.repo, pr: pr.key, name: "CI", branch: `demo/pr-${pr.number}`, url, state,
+    key: `${pr.repo}@${runId}`, repo: pr.repo, pr: pr.key, name: "CI", branch: `demo/pr-${pr.number}`, url, title: pr.title, prUrl: pr.url, state,
     startedAt,
     endedAt: state === "failed" ? at(failedAt) : state === "passed" ? at(DEMO_RUN) : 0,
     usualMs: DEMO_RUN * o.second,
@@ -197,7 +206,7 @@ export interface Simulation {
 
 /** Simulated runs go four times faster than the demo's own, so a whole one takes about half a minute. */
 const SIM_SECOND = 250;
-/** How long a simulated run stays on screen from its start: the run, then a rest on its result. */
+/** How long a simulated run stands in for the real ones, from its start: the run, then a rest on its result. */
 export const SIMULATION_MS = DEMO_RUN * SIM_SECOND + DEMO_REST * 1000;
 
 /** The simulated run at `now`. Its name says it is pretend, and its links lead to the pull request's own checks page. */

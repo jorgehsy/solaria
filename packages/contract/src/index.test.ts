@@ -49,7 +49,7 @@ describe("LiveSnapshot", () => {
 describe("Pipelines", () => {
   const stage = { name: "test", state: "running", startedAt: 1, endedAt: 0, url: "u", step: { name: "Run tests", number: 2, total: 3 } };
   const message = {
-    pipelines: [{ key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "pr-1", url: "u", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [stage] }],
+    pipelines: [{ key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "pr-1", url: "u", title: "t", prUrl: "p", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [stage] }],
   };
   it("parses the pipelines message", () => {
     expect(SSE_PIPELINES).toBe("pipelines");

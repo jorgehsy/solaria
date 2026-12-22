@@ -29,7 +29,8 @@ _Avoid_: orphan (in user-facing text).
 **Stage**: One job of a Pipeline, such as lint or tests.
 _Avoid_: job (in user-facing text).
 
-**Ring**: The circle around a Planet or Gas issue showing the Pipelines of the open pull requests that close it, one segment per Stage. A pull request that closes no visible issue carries its Ring on its own trail.
+**Black hole**: The mark just outside a Galaxy for one open pull request of that repo whose checks are running, waiting or recently failed. It swallows dust; blue while running, orange with two jets when failed. A failed one stays 30 minutes after its run ended, even if the pull request is merged or closed. When a Galaxy has no free spot left, its last Black hole stands for several pull requests.
+_Avoid_: ring, spinner.
 
 **Event**: One change between two snapshots, shown as a line in the Activity log and as an animation in the universe. Every event has one of the space names below.
 

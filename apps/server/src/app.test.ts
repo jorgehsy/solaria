@@ -68,7 +68,7 @@ describe("GET /api/events", () => {
   });
 });
 
-const pipeline: Pipeline = { key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "feat", url: "u", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [] };
+const pipeline: Pipeline = { key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "feat", url: "u", title: "t", prUrl: "u", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [] };
 
 describe("pipelines", () => {
   const read = async (url: string, needle: string) => {

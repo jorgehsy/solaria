@@ -125,7 +125,9 @@ export function App() {
 
   useEffect(() => { document.title = S.brand.pageTitle; }, []);
 
-  useEffect(() => { sceneRef.current?.setPipelines(pipelinesByPr(state.pipelines)); }, [state.pipelines]);
+  // Pipelines are about now: none while the past is on screen.
+  const replaying = !!state.replay;
+  useEffect(() => { sceneRef.current?.setPipelines(pipelinesByPr(replaying ? [] : state.pipelines)); }, [state.pipelines, replaying]);
 
   // Error and empty states at each Galaxy: ghost, dimmed stale data, small cards, quiet lines.
   useEffect(() => {
@@ -164,7 +166,7 @@ export function App() {
     controller.demo(k);
   }, []);
 
-  // The camera goes to the pull request, so it is clear which Ring is the simulated one.
+  // The camera goes to the Galaxy, so the new black hole is in sight.
   const simulate = useCallback((fails: boolean) => controller.simulatePipeline(fails, (t) => sceneRef.current?.travel(t, 800)), []);
 
   const setTour = useCallback((on: boolean) => {

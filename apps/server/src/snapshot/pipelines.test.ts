@@ -44,6 +44,7 @@ describe("buildPipelines", () => {
     const out = build({ runs: [run({ id: 7 })], jobs: [[7, [job("lint")]]] });
     expect(Pipelines.parse({ pipelines: out }).pipelines).toEqual([{
       key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "feat", url: "https://gh/runs/7", state: "passed",
+      title: "t", prUrl: "u",
       startedAt: ms(0), endedAt: ms(100), usualMs: 100_000,
       stages: [{ name: "lint", state: "passed", startedAt: ms(1), endedAt: ms(2), url: "j/lint", step: null }],
     }]);

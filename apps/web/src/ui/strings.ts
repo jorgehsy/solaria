@@ -56,6 +56,7 @@ export const S = {
     draftPr: "Draft PR open",
     blocked: "Blocked",
     inReview: "In review",
+    prClosed: "Closed",
     done: "Done",
   },
   galaxy: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIMULATION_MS, demoPipelines, flowOf, insightOf, pipelinesByPr, ringOf, simulatedPipeline, visibleStages } from "./pipeline.ts";
+import { FAILURE_STAYS_MS, SIMULATION_MS, demoPipelines, flowOf, freshFailure, holeOf, insightOf, pipelinesByPr, simulatedPipeline, visibleStages } from "./pipeline.ts";
 import type { Pipeline, Stage, StageState } from "./pipeline.ts";
 import { makeDemoUniverse } from "./demo.ts";
 
@@ -10,19 +10,30 @@ const stage = (name: string, state: StageState, o: Partial<Stage> = {}): Stage =
   name, state, startedAt: 0, endedAt: 0, url: "", step: null, ...o,
 });
 const pipe = (o: Partial<Pipeline> = {}): Pipeline => ({
-  key: "a/b@1", repo: "a/b", pr: "a/b!1", name: "CI", branch: "x", url: "u", state: "running",
+  key: "a/b@1", repo: "a/b", pr: "a/b!1", name: "CI", branch: "x", url: "u", title: "t", prUrl: "p", state: "running",
   startedAt: NOW - 60 * SEC, endedAt: 0, usualMs: 100 * SEC, stages: [], ...o,
 });
 
-describe("ringOf", () => {
-  it("is one segment per stage, skipped ones left out", () => {
-    expect(ringOf([pipe({ stages: [stage("a", "passed"), stage("b", "skipped"), stage("c", "running")] })])).toEqual(["passed", "running"]);
+describe("holeOf", () => {
+  const failed = (ago: number) => pipe({ state: "failed", endedAt: NOW - ago });
+  it("is running while a pipeline runs or waits", () => {
+    expect(holeOf([pipe()], NOW)).toBe("running");
+    expect(holeOf([pipe({ state: "passed" }), pipe({ state: "waiting" })], NOW)).toBe("running");
   });
-  it("shows a pipeline with no stages as one segment of its own state", () => {
-    expect(ringOf([pipe({ state: "waiting" })])).toEqual(["waiting"]);
+  it("is nothing once all went fine", () => {
+    expect(holeOf([pipe({ state: "passed" }), pipe({ state: "skipped" })], NOW)).toBeNull();
+    expect(holeOf([], NOW)).toBeNull();
   });
-  it("shows nothing for a skipped pipeline", () => {
-    expect(ringOf([pipe({ state: "skipped" })])).toEqual([]);
+  it("stays failed for half an hour, over a running one", () => {
+    expect(holeOf([pipe(), failed(0)], NOW)).toBe("failed");
+    expect(holeOf([failed(FAILURE_STAYS_MS - 1)], NOW)).toBe("failed");
+    expect(holeOf([failed(FAILURE_STAYS_MS)], NOW)).toBeNull();
+    expect(holeOf([pipe(), failed(FAILURE_STAYS_MS)], NOW)).toBe("running");
+    expect(FAILURE_STAYS_MS).toBe(30 * 60 * SEC);
+  });
+  it("only counts failures as fresh", () => {
+    expect(freshFailure(failed(1), NOW)).toBe(true);
+    expect(freshFailure(pipe({ state: "passed", endedAt: NOW }), NOW)).toBe(false);
   });
 });
 
@@ -139,8 +150,8 @@ describe("simulatedPipeline", () => {
   const at = (ms: number, fails: boolean) => simulatedPipeline(pr, { startedAt: NOW, fails }, "Simulated CI", NOW + ms);
   it("starts at its first stage and passes before it leaves the screen", () => {
     expect(at(0, false)).toMatchObject({ state: "running", startedAt: NOW, name: "Simulated CI", pr: pr.key });
-    expect(ringOf([at(0, false)])).toEqual(["running", "waiting", "waiting", "waiting", "waiting"]);
-    expect(ringOf([at(SIMULATION_MS - 1, false)])).toEqual(["passed", "passed", "passed", "passed", "passed"]);
+    expect(at(0, false).stages.map((s) => s.state)).toEqual(["running", "waiting", "waiting", "waiting", "waiting"]);
+    expect(at(SIMULATION_MS - 1, false).state).toBe("passed");
   });
   it("gives no hint of the failure until it happens", () => {
     expect(at(5 * SEC, true).stages.map((s) => s.state)).toEqual(["passed", "running", "running", "waiting", "waiting"]);

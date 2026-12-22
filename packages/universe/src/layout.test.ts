@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HORIZON_GAP, LABEL_H, focusLabelPx, footprint, galaxyOrder, layoutUniverse } from "./layout.ts";
+import { assignHoles, HOLE_REACH, HORIZON_GAP, LABEL_H, focusLabelPx, footprint, galaxyOrder, layoutUniverse } from "./layout.ts";
 import type { LayoutInput } from "./layout.ts";
 
 const input = (): LayoutInput => ({
@@ -70,6 +70,28 @@ describe("layoutUniverse", () => {
     const g = l.galaxies.get("acme/web")!;
     const p = l.loose.get("acme/web#20")!;
     expect(Math.hypot(p.dx - g.gas!.x, p.dy - g.gas!.y)).toBeLessThanOrEqual(g.gas!.r);
+  });
+});
+
+it("puts the middle Galaxy's first black hole where it cannot pass for a neighbour's", () => {
+  const l = layoutUniverse(input(), { reducedMotion: false });
+  const g = l.galaxies.get("acme/api")!, s = l.holes.get("acme/api")![0]!;
+  const near = (r: string) => { const o = l.galaxies.get(r)!; return Math.hypot(o.x - g.x - s.dx, o.y - g.y - s.dy) - o.R; };
+  expect(Math.min(near("acme/web"), near("acme/mobile"))).toBeGreaterThan(Math.hypot(s.dx, s.dy) - g.R);
+});
+
+describe("assignHoles", () => {
+  const at = (held: [string, number][], prs: string[], spots: number) => [...assignHoles(new Map(held), prs, spots)];
+  it("gives each pull request the first free spot, and lets it keep it", () => {
+    expect(at([], ["a", "b"], 4)).toEqual([["a", 0], ["b", 1]]);
+    expect(at([["b", 1]], ["b", "c", "d"], 4)).toEqual([["b", 1], ["c", 0], ["d", 2]]);
+  });
+  it("shares the last spot when there are too many", () => {
+    expect(at([], ["a", "b", "c", "d"], 2)).toEqual([["a", 0], ["b", 1], ["c", 1], ["d", 1]]);
+  });
+  it("moves one whose spot is gone, and has nowhere to put them without spots", () => {
+    expect(at([["a", 3]], ["a"], 2)).toEqual([["a", 0]]);
+    expect(at([], ["a"], 0)).toEqual([]);
   });
 });
 
@@ -165,6 +187,23 @@ describe("Focus and Horizon", () => {
       placed.push(fp);
     }
   });
+
+  for (const n of [1, 3, 4, 10, 30]) {
+    it(`keeps room for black holes around each of ${n} Galaxies, clear of every disc, label and other hole`, () => {
+      const l = layoutUniverse(many(n), { reducedMotion: false });
+      const gals = [...l.galaxies.values()];
+      const all = gals.flatMap((g) => (l.holes.get(g.repo) ?? []).map((s) => ({ g, x: g.x + s.dx, y: g.y + s.dy })));
+      for (const g of gals) expect(l.holes.get(g.repo)?.length, g.repo).toBeGreaterThanOrEqual(3);
+      for (const [i, h] of all.entries()) {
+        for (const o of gals) {
+          expect(Math.hypot(o.x - h.x, o.y - h.y) - o.R).toBeGreaterThanOrEqual(HOLE_REACH - 1e-6);
+          const dx = Math.max(0, Math.abs(h.x - o.x) - focusLabelPx(o.repo) / 2), top = o.y - o.R - LABEL_H;
+          expect(Math.hypot(dx, Math.max(0, top - h.y, h.y - top - LABEL_H))).toBeGreaterThanOrEqual(HOLE_REACH - 1e-6);
+        }
+        for (const o of all.slice(i + 1)) expect(Math.hypot(o.x - h.x, o.y - h.y)).toBeGreaterThanOrEqual(HOLE_REACH * 2 - 1e-6);
+      }
+    });
+  }
 
   it("recomputes Focus from the counts it is given", () => {
     const inp = many(10);

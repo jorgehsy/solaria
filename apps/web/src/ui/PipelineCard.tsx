@@ -12,8 +12,8 @@ const unfinished = (p: Pipeline) => p.state === "running" || p.state === "waitin
 /** Failed first, then unfinished: what gets cut from a long list is what went fine. */
 const urgency = (p: Pipeline) => (p.state === "failed" ? 0 : unfinished(p) ? 1 : 2);
 
-/** The Pipelines of an open card: status, stages and where the pull request stands. */
-export function PipelineCard({ pipelines, draft }: { pipelines: Pipeline[]; draft: boolean }) {
+/** The Pipelines of an open card: status, stages and, unless it is closed, where the pull request stands. */
+export function PipelineCard({ pipelines, draft, closed }: { pipelines: Pipeline[]; draft: boolean; closed: boolean }) {
   const now = useTick(pipelines.some(unfinished));
   const shown = pipelines.length > RUNS ? [...pipelines].sort((a, b) => urgency(a) - urgency(b)).slice(0, RUNS) : pipelines;
   const rows = Math.max(2, Math.floor(ROWS / shown.length));
@@ -24,7 +24,7 @@ export function PipelineCard({ pipelines, draft }: { pipelines: Pipeline[]; draf
         <Run key={`${p.pr} ${p.key}`} pipeline={p} insight={insightOf(p, now)} rows={rows} heading={manyPrs ? S.pipeline.workflow(p.name, numberOf(p.pr)) : p.name} />
       ))}
       {pipelines.length > shown.length && <span className="ci-note">{S.pipeline.moreRuns(pipelines.length - shown.length)}</span>}
-      <ol className="ci-flow" aria-label={S.pipeline.flowAria}>
+      {!closed && <ol className="ci-flow" aria-label={S.pipeline.flowAria}>
         {flowOf(draft, pipelines).map((s) => (
           <li key={s.id} className={`is-${s.state}`} aria-current={s.state === "now" ? "step" : undefined}>
             {(s.state === "done" || s.state === "failed") && <Icon state={s.state === "done" ? "passed" : "failed"} />}
@@ -32,7 +32,7 @@ export function PipelineCard({ pipelines, draft }: { pipelines: Pipeline[]; draf
             <span className="sr-only">: {S.pipeline.flowState[s.state]}</span>
           </li>
         ))}
-      </ol>
+      </ol>}
     </div>
   );
 }

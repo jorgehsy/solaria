@@ -28,7 +28,7 @@ export default defineConfig({
     // Live spec files share one fake GitHub, so they run one at a time.
     { name: "live", testMatch: /live\.spec\.ts/, workers: 1, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${LIVE_PORT}` } },
     // Reading specs share the fake repo acme/maps (one changes it), so they run one at a time.
-    { name: "reading", testMatch: /reading(-rings)?\.spec\.ts/, workers: 1, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${READING_PORT}` } },
+    { name: "reading", testMatch: /reading(-holes)?\.spec\.ts/, workers: 1, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${READING_PORT}` } },
     { name: "errors", testMatch: /errors\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${ERRORS_PORT}` } },
     // Several owners (slice 5): three owners, one token each, against repos nobody else changes.
     { name: "owners", testMatch: /owners\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, baseURL: `http://127.0.0.1:${OWNERS_PORT}` } },

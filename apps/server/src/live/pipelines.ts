@@ -1,4 +1,5 @@
 import type { Pipeline } from "@solaria/contract";
+import { freshFailure, prKey } from "@solaria/universe";
 import type { RateInfo } from "../github/client.ts";
 import type { ActionsJob, ActionsResult, ActionsRun, Previous } from "../github/actions.ts";
 import { buildPipelines, latestSuccess, selectRuns } from "../snapshot/pipelines.ts";
@@ -33,7 +34,7 @@ interface Jobs extends Previous<ActionsJob[]> {
  * Reads the Pipelines of the open pull requests from GitHub Actions (ADR 0007), one request at a
  * time, and tells listeners when they changed. Runs only while a browser is connected: every 5 s
  * while a Pipeline is not finished, 10 s otherwise, 60 s when the rate budget runs low. A failed
- * read keeps what was read last.
+ * read keeps what was read last. A failed Pipeline whose pull request closed stays for a while.
  */
 export class PipelineReader {
   private readonly o: Required<PipelineReaderOptions>;
@@ -152,7 +153,7 @@ export class PipelineReader {
     if (!res.ok) {
       if (res.kind === "no_permission") {
         this.runs.delete(repo);
-        this.refuse(repo, `${repo}: can't read GitHub Actions, so no Rings for it. Add the "Actions read" permission to its token.`);
+        this.refuse(repo, `${repo}: can't read GitHub Actions, so no black holes for it. Add the "Actions read" permission to its token.`);
       } else if (res.kind === "bad_token") this.refuse(repo, `${repo}: GitHub rejected the token while reading Actions.`);
       return;
     }
@@ -184,7 +185,7 @@ export class PipelineReader {
     if (!res.ok && res.kind === "rate_limited") this.pausedUntil = Math.max(this.pausedUntil, this.o.now() + (res.retryAfterMs ?? 60_000));
   }
 
-  /** Drop the jobs no longer needed, rebuild, and tell listeners if anything changed. */
+  /** Drop the jobs no longer needed, rebuild, keep recent failures, and tell listeners if anything changed. */
   private publish(open: OpenRepoPrs[]) {
     const runs = new Map<string, ActionsRun[]>();
     const jobs = new Map<number, ActionsJob[]>();
@@ -202,12 +203,24 @@ export class PipelineReader {
       }
     }
     this.jobs = kept;
-    this.pipelines = buildPipelines({ prs: open, runs, jobs });
+    this.pipelines = withFailures(buildPipelines({ prs: open, runs, jobs }), this.pipelines, open, this.o.now());
     const key = JSON.stringify(this.pipelines);
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const fn of this.listeners) fn(this.pipelines);
   }
+}
+
+/**
+ * The built Pipelines, plus the published ones that failed recently and whose pull request is no
+ * longer open (ADR 0007), ordered by repo and pull request. While it is open, only the built ones count.
+ */
+function withFailures(built: Pipeline[], published: readonly Pipeline[], open: readonly OpenPrs[], now: number): Pipeline[] {
+  const openKeys = new Set<string>(open.flatMap((r) => r.prs.map((p) => prKey(r.repo, p.number))));
+  const kept = published.filter((p) => !openKeys.has(p.pr) && freshFailure(p, now));
+  const number = (p: Pipeline) => Number(p.pr.slice(p.pr.lastIndexOf("!") + 1));
+  // A stable sort: the Pipelines of one pull request keep the order they were built in.
+  return [...built, ...kept].sort((a, b) => (a.repo < b.repo ? -1 : a.repo > b.repo ? 1 : number(a) - number(b)));
 }
 
 /** What identifies the set of open pull requests: a change here is worth reading at once. */

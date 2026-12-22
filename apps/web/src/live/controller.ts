@@ -1,7 +1,7 @@
 import {
-  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, demoPipelines, release, simulatedPipeline, SIMULATION_MS, settle, viewOf, repoOf, seeded,
+  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, demoPipelines, release, freshFailure, simulatedPipeline, SIMULATION_MS, settle, viewOf, repoOf, seeded,
 } from "@solaria/universe";
-import type { DemoEventKind, IssueKey, Masks, PrKey, Simulation, Universe, UniverseEvent, View } from "@solaria/universe";
+import type { DemoEventKind, IssueKey, Masks, PrKey, PullRequest, Simulation, Universe, UniverseEvent, View } from "@solaria/universe";
 import type { LiveSnapshot, Pipeline, RepoStatus, UniverseStatus } from "@solaria/contract";
 import { S } from "../ui/strings.ts";
 
@@ -86,6 +86,9 @@ export interface ControllerState {
   pipelines: Pipeline[];
 }
 
+/** The simulation is under way: it shows instead of its pull request's own Pipelines. Later only its failure stays, beside them. */
+const standsIn = (s: Simulation | undefined, now: number) => !!s && now - s.startedAt < SIMULATION_MS;
+
 /**
  * The browser's single source of truth: the latest Universe, the event queue, the masks that hold
  * new data back until its event plays, and the Activity log. React reads it with useSyncExternalStore.
@@ -112,8 +115,8 @@ export class Controller {
   private demoTimer: ReturnType<typeof setInterval> | undefined;
   /** The Pipelines the server sent, without any simulated one. */
   private sent: Pipeline[] = [];
-  /** Pipelines started from the demo panel; each stands in for its pull request's own until it ends. */
-  private simulations = new Map<PrKey, Simulation>();
+  /** Pipelines started from the demo panel. Each keeps its pull request, which a live update may take away. */
+  private simulations = new Map<PrKey, Simulation & { pr: PullRequest }>();
 
   constructor(opts: { reducedMotion: () => boolean }) {
     this.reducedMotion = opts.reducedMotion;
@@ -176,32 +179,33 @@ export class Controller {
     const demo = this.state.mode === "demo";
     const simulated: Pipeline[] = [];
     for (const [k, sim] of this.simulations) {
-      const pr = this.latest.prs[k];
-      if (!pr || now - sim.startedAt >= SIMULATION_MS) this.simulations.delete(k);
-      else simulated.push(simulatedPipeline(pr, sim, S.demo.simulatedName, now));
+      const p = simulatedPipeline(sim.pr, sim, S.demo.simulatedName, now);
+      if (standsIn(sim, now) || freshFailure(p, now)) simulated.push(p);
+      else this.simulations.delete(k);
     }
     if (!demo && !this.simulations.size) this.stopDemoPipelines();
     const own = demo ? demoPipelines(this.latest, now) : this.sent;
-    const list = [...own.filter((p) => !this.simulations.has(p.pr)), ...simulated];
+    const list = [...own.filter((p) => !standsIn(this.simulations.get(p.pr), now)), ...simulated];
     if (JSON.stringify(list) !== JSON.stringify(this.state.pipelines)) this.set({ pipelines: list });
   }
 
   /**
-   * A demo-panel button: run a pretend pipeline on an open pull request, one that has none simulated yet.
+   * A demo-panel button: run a pretend pipeline on an open pull request, one with no simulation under way.
    * With none left, a Comet brings a new pull request first. `onStart` gets what to frame.
    */
   simulatePipeline(fails: boolean, onStart: (t: Targets) => void): void {
-    const free = Object.values(this.latest.prs).filter((p) => !this.simulations.has(p.key));
-    const pr = free[Math.floor(this.rng() * free.length)];
+    const free = () => Object.values(this.latest.prs).filter((p) => !standsIn(this.simulations.get(p.key), Date.now()));
+    const list = free(), pr = list[Math.floor(this.rng() * list.length)];
     if (!pr) {
       this.demo("comet");
-      setTimeout(() => { if (Object.keys(this.latest.prs).some((k) => !this.simulations.has(k))) this.simulatePipeline(fails, onStart); }, DEMO_COMET_MS);
+      setTimeout(() => { if (free().length) this.simulatePipeline(fails, onStart); }, DEMO_COMET_MS);
       return;
     }
     const now = Date.now();
-    this.simulations.set(pr.key, { startedAt: now, fails });
+    this.simulations.set(pr.key, { startedAt: now, fails, pr });
     this.runDemoPipelines(now);
-    onStart({ issues: pr.closes.slice(), maps: [], repos: [pr.repo], prs: [pr.key] });
+    // The black hole is at the Galaxy's edge: frame the whole Galaxy.
+    onStart({ issues: [], maps: [], repos: [pr.repo], prs: [] });
   }
 
   /** A live snapshot from the server: its health, then its Universe. */

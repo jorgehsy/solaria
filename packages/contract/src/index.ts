@@ -124,6 +124,8 @@ export type Stage = z.infer<typeof Stage>;
 export const Pipeline = z.strictObject({
   /** `owner/repo@runId`. */
   key: z.string(), repo: RepoName, pr: Key, name: z.string(), branch: z.string(), url: z.string(),
+  /** The pull request's own title and page: a failed Pipeline outlives it on screen. */
+  title: z.string(), prUrl: z.string(),
   state: StageState,
   startedAt: z.number(), endedAt: z.number(),
   /** The median duration (ms) of the workflow's last good runs; 0 when unknown. */

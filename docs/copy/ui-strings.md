@@ -31,12 +31,13 @@ Voice: space words for events and objects, short and playful, with the GitHub wo
 | `legend.inReview` | In review | Planet with a ready PR. Artifact L299 |
 | `legend.assigned` | Assigned | Satellite swatch (was "Alguien trabaja"). Artifact L300 |
 | `legend.gas` | Gas (no Map) | Gas swatch (was "Sin mapa"); glossary term shown next to the plain meaning. Artifact L301 |
-| `legend.checks` | Checks | Ring swatch: the pipeline stages of a pull request (ADR 0007) |
+| `legend.checks` | Checks | Small black hole swatch: the checks of a pull request (ADR 0007) |
 | `state.todo` | To do | State chip in tooltip. Artifact L334 |
 | `state.draftPr` | Draft PR open | State chip in tooltip. Artifact L334 |
 | `state.blocked` | Blocked | State chip in tooltip. Artifact L334 |
 | `state.inReview` | In review | State chip in tooltip. Artifact L334 |
 | `state.done` | Done | State chip in tooltip. Artifact L334 |
+| `state.prClosed` | Closed | On the hover card of a failed pipeline whose pull request is no longer open (ADR 0007) |
 | `galaxy.open` | ${n} open | Galaxy label count (same for 1 and many). Artifact L1511; prototype error-states |
 | `galaxy.nothingOpen` | nothing open | Galaxy label when no open issues. Artifact L1511; prototype |
 | `galaxy.noData` | no data | Galaxy label when the repo could not be read at all. Prototype error-states |
