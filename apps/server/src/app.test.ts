@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { History, ServerSnapshot } from "@solaria/contract";
-import type { LiveSnapshot } from "@solaria/contract";
+import { History, Pipelines, ServerSnapshot } from "@solaria/contract";
+import type { LiveSnapshot, Pipeline } from "@solaria/contract";
 import { createApp } from "./app.ts";
-import type { LiveFeed } from "./app.ts";
+import type { LiveFeed, PipelineFeed } from "./app.ts";
 
 const live = (n: number): LiveSnapshot => ({
   mode: "live", status: { state: "ok" }, repos: [{ repo: "acme/web", ok: true, stale: false }], checkedAt: n, pollMs: 60_000,
@@ -65,5 +65,56 @@ describe("GET /api/events", () => {
     ctrl.abort();
     await new Promise((r) => setTimeout(r, 50));
     expect(watchers).toBe(0);
+  });
+});
+
+const pipeline: Pipeline = { key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "feat", url: "u", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [] };
+
+describe("pipelines", () => {
+  const read = async (url: string, needle: string) => {
+    const ctrl = new AbortController();
+    const reader = (await fetch(url, { signal: ctrl.signal })).body!.getReader();
+    const dec = new TextDecoder();
+    let text = "";
+    const until = async (n: string) => { while (!text.includes(n)) text += dec.decode((await reader.read()).value); return text; };
+    await until(needle);
+    return { until, close: () => ctrl.abort() };
+  };
+  const listen = async (app: ReturnType<typeof createApp>) => {
+    const s = app.listen(0, "127.0.0.1");
+    await new Promise((r) => s.once("listening", r));
+    return { url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, close: () => { s.closeAllConnections(); s.close(); } };
+  };
+
+  it("sends them after the snapshot and on each change, counts the watcher, and serves the same JSON", async () => {
+    const subs = new Set<(p: Pipeline[]) => void>();
+    let watching = 0;
+    const pipelines: PipelineFeed = {
+      current: () => [pipeline],
+      subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); },
+      addWatcher: () => { watching++; return () => { watching--; }; },
+    };
+    const s = await listen(createApp({ snapshot: () => live(1), pipelines }));
+    expect(Pipelines.parse(await (await fetch(`${s.url}/api/pipelines`)).json())).toEqual({ pipelines: [pipeline] });
+    const stream = await read(`${s.url}/api/events`, "event: pipelines");
+    const text = await stream.until("acme/web@7");
+    expect(text.indexOf("event: snapshot")).toBeLessThan(text.indexOf("event: pipelines"));
+    expect(watching).toBe(1);
+    for (const fn of subs) fn([]);
+    await stream.until('event: pipelines\ndata: {"pipelines":[]}');
+    stream.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(watching).toBe(0);
+    expect(subs.size).toBe(0);
+    s.close();
+  });
+
+  it("has an empty list and no event without a reader (demo)", async () => {
+    const s = await listen(createApp({ snapshot: () => ({ mode: "demo" }), heartbeatMs: 10 }));
+    expect(await (await fetch(`${s.url}/api/pipelines`)).json()).toEqual({ pipelines: [] });
+    const stream = await read(`${s.url}/api/events`, "keep-alive\n\n");
+    expect(await stream.until("demo")).not.toContain("event: pipelines");
+    stream.close();
+    s.close();
   });
 });

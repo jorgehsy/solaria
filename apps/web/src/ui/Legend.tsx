@@ -11,6 +11,7 @@ export function Legend() {
       <li><span className="g g-review" aria-hidden="true" />{L.inReview}</li>
       <li><span className="g g-sat" aria-hidden="true" />{L.assigned}</li>
       <li><span className="g g-gas" aria-hidden="true" />{L.gas}</li>
+      <li><span className="g g-checks" aria-hidden="true" />{L.checks}</li>
     </ul>
   );
 }

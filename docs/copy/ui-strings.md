@@ -31,6 +31,7 @@ Voice: space words for events and objects, short and playful, with the GitHub wo
 | `legend.inReview` | In review | Planet with a ready PR. Artifact L299 |
 | `legend.assigned` | Assigned | Satellite swatch (was "Alguien trabaja"). Artifact L300 |
 | `legend.gas` | Gas (no Map) | Gas swatch (was "Sin mapa"); glossary term shown next to the plain meaning. Artifact L301 |
+| `legend.checks` | Checks | Ring swatch: the pipeline stages of a pull request (ADR 0007) |
 | `state.todo` | To do | State chip in tooltip. Artifact L334 |
 | `state.draftPr` | Draft PR open | State chip in tooltip. Artifact L334 |
 | `state.blocked` | Blocked | State chip in tooltip. Artifact L334 |
@@ -69,6 +70,40 @@ Voice: space words for events and objects, short and playful, with the GitHub wo
 | `tip.external` | external | Tag on an External Planet's card (sub-issue in a repo not in the config). Spec section 5 |
 | `tip.outsideBlocker` | blocked by ${ref} (not in your universe) | One line per blocker in a repo not in the config (`other/lib#4`). Plain text, no link. Spec section 5 |
 | `tip.hitAria` | ${repo} #${n}: ${title} | aria-label of the hit target. Artifact L2305 |
+| `pipeline.sec` | ${s} s | Duration under a minute |
+| `pipeline.min` | ${m} min | Duration in whole minutes |
+| `pipeline.minSec` | ${m} min ${s} s | Duration under an hour |
+| `pipeline.hourMin` | ${h} h ${m} min | Duration of an hour or more |
+| `pipeline.workflow` | ${name} · PR #${pr} | Pipeline heading |
+| `pipeline.waiting` | Waiting to start | Pipeline status |
+| `pipeline.running` | Running for ${d} | Pipeline status, live (also when slow) |
+| `pipeline.passed` | Passed in ${d} | Pipeline status |
+| `pipeline.failed` | Failed after ${d} | Pipeline status |
+| `pipeline.skipped` | Skipped | Pipeline status |
+| `pipeline.usual` | Usually ${d} | Median of the last good runs |
+| `pipeline.usualLeft` | Usually ${d}, about ${left} left | Running, with time left |
+| `pipeline.faster` | ${d} faster than usual | Passed run |
+| `pipeline.slower` | ${d} slower than usual | Passed run |
+| `pipeline.slowNotice` | Taking much longer than usual. | Running past 1.5 times the usual duration |
+| `pipeline.step` | step ${n} of ${total}: ${name} | Under the running or failed stage |
+| `pipeline.more` | +${n} more | Hidden stages |
+| `pipeline.moreRuns` | +${n} more pipelines | Hidden pipelines |
+| `pipeline.openStage` | Open failed stage | Link to the failed stage |
+| `pipeline.openRun` | Open run | Link to the run |
+| `pipeline.stageState.waiting` | Waiting | Accessible word for a stage icon |
+| `pipeline.stageState.running` | Running | Accessible word for a stage icon |
+| `pipeline.stageState.passed` | Passed | Accessible word for a stage icon |
+| `pipeline.stageState.failed` | Failed | Accessible word for a stage icon |
+| `pipeline.stageState.skipped` | Skipped | Accessible word for a stage icon |
+| `pipeline.flow.draft` | Draft | Step of the flow line |
+| `pipeline.flow.review` | In review | Step of the flow line |
+| `pipeline.flow.checks` | Checks | Step of the flow line |
+| `pipeline.flow.merged` | Merged | Step of the flow line |
+| `pipeline.flowState.done` | done | Accessible word for a flow step |
+| `pipeline.flowState.now` | now | Accessible word for a flow step |
+| `pipeline.flowState.todo` | to do | Accessible word for a flow step |
+| `pipeline.flowState.failed` | failed | Accessible word for a flow step |
+| `pipeline.flowAria` | Progress to merge | aria-label of the flow line |
 | `log.showInUniverse` | Show in the Universe | Title of the log row button. Artifact L1032 |
 | `log.openOnGithub` | Open on GitHub | Title of the log external link. Artifact L1032 |
 | `log.openOnGithubAria` | Open on GitHub: ${text} | aria-label of the log external link. Artifact L1032 |

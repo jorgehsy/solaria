@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Config, ErrorCode, ServerSnapshot } from "./index.ts";
+import { Config, ErrorCode, Pipelines, ServerSnapshot, SSE_PIPELINES, StageState } from "./index.ts";
 import type { LiveSnapshot } from "./index.ts";
 
 describe("Config", () => {
@@ -43,5 +43,20 @@ describe("LiveSnapshot", () => {
   });
   it("rejects an unknown error code", () => {
     expect(ServerSnapshot.safeParse({ ...live, status: { state: "error", code: "sso" } }).success).toBe(false);
+  });
+});
+
+describe("Pipelines", () => {
+  const stage = { name: "test", state: "running", startedAt: 1, endedAt: 0, url: "u", step: { name: "Run tests", number: 2, total: 3 } };
+  const message = {
+    pipelines: [{ key: "acme/web@7", repo: "acme/web", pr: "acme/web!1", name: "CI", branch: "pr-1", url: "u", state: "running", startedAt: 1, endedAt: 0, usualMs: 0, stages: [stage] }],
+  };
+  it("parses the pipelines message", () => {
+    expect(SSE_PIPELINES).toBe("pipelines");
+    expect(Pipelines.parse(message)).toEqual(message);
+  });
+  it("rejects an unknown stage state or key", () => {
+    expect(StageState.options).toEqual(["waiting", "running", "passed", "failed", "skipped"]);
+    expect(Pipelines.safeParse({ pipelines: [{ ...message.pipelines[0], extra: 1 }] }).success).toBe(false);
   });
 });

@@ -8,7 +8,7 @@
 - Solaria only reads. It never writes to GitHub.
 - Logs name the token variable (`GITHUB_TOKEN_ACME`), never its value.
 
-Use a fine-grained, read-only token (Issues read, Pull requests read). A classic `repo` token works for private repos but can write, so prefer fine-grained.
+Use a fine-grained, read-only token (Issues read, Pull requests read, and Actions read if you want Rings). A classic `repo` token works for private repos but can write, so prefer fine-grained.
 
 ## Reporting a vulnerability
 

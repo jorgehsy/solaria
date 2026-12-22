@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { History, ServerSnapshot } from "@solaria/contract";
+import { pipelinesByPr } from "@solaria/universe";
 import type { DemoEventKind } from "@solaria/universe";
 import { Controller } from "./live/controller.ts";
 import { followLive } from "./live/sse.ts";
@@ -87,6 +88,7 @@ export function App() {
         scene.setTipElement(tipRef.current);
         scene.setNotesShown(cardsShown.current);
         controller.attachScene(scene);
+        scene.setPipelines(pipelinesByPr(controller.getState().pipelines));
       } else {
         setNotice({ title: S.err.webgl.title, text: r === "nowebgl" ? S.err.webgl.text : S.err.webgl.initFailed });
       }
@@ -122,6 +124,8 @@ export function App() {
   }, []);
 
   useEffect(() => { document.title = S.brand.pageTitle; }, []);
+
+  useEffect(() => { sceneRef.current?.setPipelines(pipelinesByPr(state.pipelines)); }, [state.pipelines]);
 
   // Error and empty states at each Galaxy: ghost, dimmed stale data, small cards, quiet lines.
   useEffect(() => {
@@ -282,7 +286,7 @@ export function App() {
       <Legend />
       {searchOpen && <Search searchables={() => sceneRef.current?.searchables() ?? []} onChoose={choose} onClose={closeSearch} />}
       {demoOpen && <DemoPanel live={state.mode === "live"} onEvent={demo} />}
-      <Tooltip ref={tipRef} tip={tip} />
+      <Tooltip ref={tipRef} tip={tip} pipelines={state.pipelines} />
       <UniverseCard state={state} now={now} />
       {notice && <Card title={notice.title} hint={notice.text} />}
       <p className="sr-only" id="uDesc">{desc}</p>

@@ -1,8 +1,8 @@
 import {
-  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, release, settle, viewOf, repoOf, seeded,
+  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, demoPipelines, release, settle, viewOf, repoOf, seeded,
 } from "@solaria/universe";
 import type { DemoEventKind, IssueKey, Masks, PrKey, Universe, UniverseEvent, View } from "@solaria/universe";
-import type { LiveSnapshot, RepoStatus, UniverseStatus } from "@solaria/contract";
+import type { LiveSnapshot, Pipeline, RepoStatus, UniverseStatus } from "@solaria/contract";
 
 /** One event plays every 1.5 s (spec section 7). */
 export const QUEUE_GAP = 1500;
@@ -18,6 +18,8 @@ export const GAP_MS = 10 * 60 * 1000;
 export const TIMELINE_WINDOW = 3 * 60 * 60 * 1000;
 /** A safety cap on timeline entries, whatever the window holds. */
 const TIMELINE_MAX = 300;
+/** Demo mode: how often the made-up pipelines move on. */
+const DEMO_PIPELINES_MS = 1000;
 /** A replay rests this long on the landed event before going back to the present. */
 export const REPLAY_REST = 1800;
 
@@ -77,6 +79,8 @@ export interface ControllerState {
   timeline: TimelineEntry[];
   /** The timeline entry being replayed, if any: the map shows that moment, not the present. */
   replay: { id: string; at: number } | null;
+  /** The latest Pipelines of the open pull requests (ADR 0007). Never part of the Universe, the timeline or the log. */
+  pipelines: Pipeline[];
 }
 
 /**
@@ -94,13 +98,14 @@ export class Controller {
   private first = true;
   private scene: SceneApi | null = null;
   private listeners = new Set<() => void>();
-  private state: ControllerState = { mode: "loading", status: { state: "loading" }, repos: [], log: [], checkedAt: 0, pollMs: 0, timeline: [], replay: null };
+  private state: ControllerState = { mode: "loading", status: { state: "loading" }, repos: [], log: [], checkedAt: 0, pollMs: 0, timeline: [], replay: null, pipelines: [] };
   private rng = seeded(Date.now() >>> 0);
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly reducedMotion: () => boolean;
   /** Bumped when a replay starts or ends, so callbacks from an older one do nothing. */
   private replayToken = 0;
   private replayTimer: ReturnType<typeof setTimeout> | undefined;
+  private demoTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(opts: { reducedMotion: () => boolean }) {
     this.reducedMotion = opts.reducedMotion;
@@ -113,6 +118,11 @@ export class Controller {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.stopDemoPipelines();
+  }
+  private stopDemoPipelines(): void {
+    clearInterval(this.demoTimer);
+    this.demoTimer = undefined;
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -141,10 +151,19 @@ export class Controller {
   startDemo(now = Date.now()): void {
     this.set({ mode: "demo", status: { state: "ok" } });
     this.ingest(makeDemoUniverse(now));
+    this.stopDemoPipelines();
+    this.pipelines(demoPipelines(this.latest, now));
+    this.demoTimer = setInterval(() => this.pipelines(demoPipelines(this.latest, Date.now())), DEMO_PIPELINES_MS);
+  }
+
+  /** Every known Pipeline, whole each time. Listeners hear only of real changes. */
+  pipelines(list: Pipeline[]): void {
+    if (JSON.stringify(list) !== JSON.stringify(this.state.pipelines)) this.set({ pipelines: list });
   }
 
   /** A live snapshot from the server: its health, then its Universe. */
   live(snap: LiveSnapshot): void {
+    this.stopDemoPipelines();
     // The first snapshot with data draws quietly, like a first load: no storm of Rifts.
     const last = this.state.checkedAt;
     if (last === 0 && snap.checkedAt > 0) this.first = true;

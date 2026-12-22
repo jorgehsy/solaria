@@ -1,0 +1,184 @@
+import type { PrKey, PullRequest, Universe } from "./model.ts";
+
+/** Same shapes as `@solaria/contract`'s `Stage` and `Pipeline` (ADR 0007). Times are epoch ms; 0 means not yet. */
+export type StageState = "waiting" | "running" | "passed" | "failed" | "skipped";
+
+export interface Stage {
+  name: string;
+  state: StageState;
+  startedAt: number;
+  endedAt: number;
+  url: string;
+  step: { name: string; number: number; total: number } | null;
+}
+
+export interface Pipeline {
+  key: string;
+  repo: string;
+  pr: PrKey;
+  name: string;
+  branch: string;
+  url: string;
+  state: StageState;
+  startedAt: number;
+  endedAt: number;
+  usualMs: number;
+  stages: Stage[];
+}
+
+/** The Ring's segments for one pull request: one per stage, in order, skipped ones left out. */
+export function ringOf(pipelines: readonly Pipeline[]): StageState[] {
+  return pipelines.flatMap((p) => {
+    const shown = p.stages.filter((s) => s.state !== "skipped").map((s) => s.state);
+    return shown.length || p.state === "skipped" ? shown : [p.state];
+  });
+}
+
+/** Pipelines by pull request, each list in a stable order (by workflow name). */
+export function pipelinesByPr(pipelines: readonly Pipeline[]): Map<PrKey, Pipeline[]> {
+  const out = new Map<PrKey, Pipeline[]>();
+  for (const p of pipelines) out.set(p.pr, [...(out.get(p.pr) ?? []), p]);
+  for (const l of out.values()) l.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
+}
+
+export type PipelineStatus = StageState | "slow";
+
+export interface StageInsight extends Stage {
+  /** Live while running; null when it has not started. */
+  elapsedMs: number | null;
+}
+
+/** What the hover card says about one Pipeline, as data. */
+export interface Insight {
+  status: PipelineStatus;
+  elapsedMs: number;
+  /** Time left at the usual pace; null when unknown, not running or already past. */
+  leftMs: number | null;
+  /** For a passed run: how much slower (positive) or faster than usual; null when unknown. */
+  deltaMs: number | null;
+  /** The failed stage, or else the running one. */
+  current: StageInsight | null;
+  stages: StageInsight[];
+}
+
+/** A run is slow past this many times the usual duration. */
+const SLOW = 1.5;
+
+/** Time from start to end, or to `now` while still going; null when it has not started. */
+function spent(x: { state: StageState; startedAt: number; endedAt: number }, now: number): number | null {
+  if (!x.startedAt) return null;
+  const end = x.state === "running" || x.state === "waiting" ? now : x.endedAt;
+  return end ? Math.max(0, end - x.startedAt) : null;
+}
+
+export function insightOf(p: Pipeline, now: number): Insight {
+  const elapsed = spent(p, now);
+  const elapsedMs = elapsed ?? 0;
+  const running = p.state === "running";
+  const status: PipelineStatus = running && p.usualMs > 0 && elapsedMs > SLOW * p.usualMs ? "slow" : p.state;
+  const left = p.usualMs - elapsedMs;
+  const stages = p.stages.map((s) => ({ ...s, elapsedMs: s.state === "waiting" || s.state === "skipped" ? null : spent(s, now) }));
+  const current =
+    p.state === "failed" || running ? (stages.find((s) => s.state === "failed") ?? stages.find((s) => s.state === "running") ?? null) : null;
+  return {
+    status,
+    elapsedMs,
+    leftMs: running && p.usualMs > 0 && left > 0 ? left : null,
+    deltaMs: p.state === "passed" && p.usualMs > 0 && elapsed !== null ? elapsed - p.usualMs : null,
+    current,
+    stages,
+  };
+}
+
+/** At most `max` stages, in order; running and failed ones are never hidden. */
+export function visibleStages<T extends { state: StageState }>(stages: readonly T[], max: number): { shown: T[]; hidden: number } {
+  const must = (s: T) => s.state === "running" || s.state === "failed";
+  let room = Math.max(0, max - stages.filter(must).length);
+  const shown = stages.filter((s) => must(s) || room-- > 0);
+  return { shown, hidden: stages.length - shown.length };
+}
+
+export type FlowStep = "draft" | "review" | "checks" | "merged";
+export type FlowState = "done" | "now" | "todo" | "failed";
+
+/** Where an open pull request is on its way to being merged. */
+export function flowOf(draft: boolean, pipelines: readonly Pipeline[]): { id: FlowStep; state: FlowState }[] {
+  const has = (...s: StageState[]) => pipelines.some((p) => s.includes(p.state));
+  const checks: FlowState = has("failed") ? "failed" : has("running", "waiting") ? "now" : pipelines.length ? "done" : "todo";
+  return [
+    { id: "draft", state: draft ? "now" : "done" },
+    { id: "review", state: draft ? "todo" : "now" },
+    { id: "checks", state: checks },
+    { id: "merged", state: "todo" },
+  ];
+}
+
+/* ----- demo ----- */
+
+const DEMO_STEPS = ["Set up job", "Check out", "Install dependencies", "Run", "Upload results", "Complete job"];
+const BUILD_FROM = 68;
+/** The demo workflow: seconds after the run starts at which each stage starts and ends. */
+const DEMO_STAGES = [
+  { name: "changes", from: 0, to: 8 },
+  { name: "lint", from: 8, to: 33 },
+  { name: "unit tests", from: 8, to: 68 },
+  { name: "build", from: BUILD_FROM, to: 118 },
+  { name: "gate", from: 118, to: 124 },
+];
+const DEMO_RUN = 124;
+/** A running demo pipeline rests this long on "passed" before it starts over. */
+const DEMO_REST = 20;
+/** The demo's own pull requests each show one thing; others (demo events) run in a loop. */
+const DEMO_FATE: Record<PrKey, "passed" | "failed"> = { "acme/api!45": "failed", "acme/api!46": "passed" };
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+function demoPipeline(pr: PullRequest, now: number): Pipeline {
+  const fate = DEMO_FATE[pr.key];
+  const h = hash(pr.key);
+  const cycle = (DEMO_RUN + DEMO_REST) * 1000;
+  const offset = h % cycle;
+  const phase = (now + offset) % cycle;
+  // A finished demo run is the previous loop's, so its times are always in the past.
+  const startedAt = now - phase - (fate ? cycle : 0);
+  const at = (sec: number) => startedAt + sec * 1000;
+  const runId = 1_000_000 + (h % 9_000_000);
+  const url = `https://github.com/${pr.repo}/actions/runs/${runId}`;
+  /** In the failed run, unit tests break partway and the stages after them never run. */
+  const failedAt = 40;
+  const stages = DEMO_STAGES.map((d, n): Stage => {
+    const to = fate === "failed" && d.name === "unit tests" ? failedAt : d.to;
+    const skipped = fate === "failed" && d.from >= BUILD_FROM;
+    const state: StageState = skipped ? "skipped" : now < at(d.from) ? "waiting" : now < at(to) ? "running" : fate === "failed" && d.name === "unit tests" ? "failed" : "passed";
+    const stepAt = (share: number) => {
+      const number = Math.min(DEMO_STEPS.length, 1 + Math.floor(share * DEMO_STEPS.length));
+      return { name: DEMO_STEPS[number - 1] ?? "", number, total: DEMO_STEPS.length };
+    };
+    const step = state === "running" ? stepAt((now - at(d.from)) / (at(to) - at(d.from))) : state === "failed" ? stepAt(0.5) : null;
+    const started = state === "running" || state === "passed" || state === "failed";
+    return {
+      name: d.name, state, step,
+      startedAt: started ? at(d.from) : 0,
+      endedAt: state === "passed" || state === "failed" ? at(to) : 0,
+      url: started ? `${url}/job/${runId * 10 + n}` : "",
+    };
+  });
+  const state: StageState = fate === "failed" ? "failed" : now < at(DEMO_RUN) ? "running" : "passed";
+  return {
+    key: `${pr.repo}@${runId}`, repo: pr.repo, pr: pr.key, name: "CI", branch: `demo/pr-${pr.number}`, url, state,
+    startedAt,
+    endedAt: state === "failed" ? at(failedAt) : state === "passed" ? at(DEMO_RUN) : 0,
+    usualMs: DEMO_RUN * 1000,
+    stages,
+  };
+}
+
+/** Made-up pipelines for the demo Universe's open pull requests: the same for the same PR and moment. */
+export function demoPipelines(u: Universe, now: number): Pipeline[] {
+  return Object.values(u.prs).map((pr) => demoPipeline(pr, now));
+}

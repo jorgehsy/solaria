@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fetchRepo, graphqlUrl } from "./client.ts";
 import type { FetchLike } from "./client.ts";
+import { REPO_QUERY } from "./query.ts";
 
 type Answer = { status: number; body?: unknown; headers?: Record<string, string> };
 function fake(...answers: Answer[]): FetchLike & { calls: { url: string; body: unknown; auth: string | undefined }[] } {
@@ -85,5 +86,13 @@ describe("fetchRepo", () => {
   it("builds the GraphQL URL from GITHUB_API_URL", () => {
     expect(graphqlUrl("https://api.github.com")).toBe("https://api.github.com/graphql");
     expect(graphqlUrl("http://127.0.0.1:4790/")).toBe("http://127.0.0.1:4790/graphql");
+  });
+});
+
+describe("REPO_QUERY", () => {
+  it("asks each open pull request for its head branch and repository", () => {
+    const open = REPO_QUERY.slice(REPO_QUERY.indexOf("pullRequests(first: 100"), REPO_QUERY.indexOf("closedPullRequests"));
+    expect(open).toContain("headRefName");
+    expect(open).toContain("headRepository { nameWithOwner }");
   });
 });

@@ -22,6 +22,15 @@ export function statusAgo(at: number, now = Date.now()): string {
   return S.time.hourAgo(Math.floor(m / 60));
 }
 
+/** How long a run or a stage took: 45 s, 2 min 5 s, 1 h 3 min. */
+export function duration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return S.pipeline.sec(s);
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? S.pipeline.minSec(m, s % 60) : S.pipeline.min(m);
+  return S.pipeline.hourMin(Math.floor(m / 60), m % 60);
+}
+
 /** Poll cadence for `statusTip.ok`: minute, 96 s, 5 min. */
 export function cadenceText(ms: number): string {
   const s = Math.round(ms / 1000);

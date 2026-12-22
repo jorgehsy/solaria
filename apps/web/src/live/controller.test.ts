@@ -230,3 +230,33 @@ describe("Controller: timeline and replay", () => {
     expect(scene.played).toHaveLength(n);
   });
 });
+
+describe("Controller: pipelines", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("tells listeners only when the pipelines change", () => {
+    const { c } = setup();
+    const fn = vi.fn();
+    c.subscribe(fn);
+    c.pipelines([]);
+    expect(fn).not.toHaveBeenCalled();
+    const p = { key: "a/b@1", repo: "a/b", pr: "a/b!1", name: "CI", branch: "x", url: "u", state: "running" as const, startedAt: T0, endedAt: 0, usualMs: 0, stages: [] };
+    c.pipelines([p]);
+    c.pipelines([{ ...p }]);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(c.getState().pipelines).toEqual([p]);
+    expect(c.getState().timeline).toEqual([]);
+  });
+
+  it("refreshes made-up pipelines in demo mode until stopped", () => {
+    vi.useFakeTimers({ now: T0 });
+    const { c } = setup();
+    c.startDemo(T0);
+    const first = c.getState().pipelines;
+    expect(first.length).toBeGreaterThan(0);
+    vi.advanceTimersByTime(200_000);
+    expect(c.getState().pipelines).not.toEqual(first);
+    c.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

@@ -8,8 +8,8 @@ import { select } from "d3-selection";
 import type { Selection } from "d3-selection";
 import { interpolateZoom } from "d3-interpolate";
 import type { ZoomView } from "d3-interpolate";
-import { FIT_INSETS, hash01, layoutUniverse, satelliteLabel } from "@solaria/universe";
-import type { IssueState, IssueView, Layout, LayoutInput, MapIssue, PullRequest, UniverseEvent, View } from "@solaria/universe";
+import { FIT_INSETS, hash01, layoutUniverse, ringOf, satelliteLabel } from "@solaria/universe";
+import type { IssueState, IssueView, Layout, LayoutInput, MapIssue, Pipeline, PrKey, PullRequest, StageState, UniverseEvent, View } from "@solaria/universe";
 import type { SceneApi, Targets } from "../live/controller.ts";
 import { S } from "../ui/strings.ts";
 import type { GalaxyNote } from "../ui/galaxyNotes.ts";
@@ -22,6 +22,11 @@ const rnd = Math.random;
 const EVENT_HOLD_MS = 1000;
 /** How long a hover card stays after the pointer leaves its body, so the pointer can reach the card's link. */
 const HOVER_GRACE_MS = 300;
+/** Ring radius around a Planet, clear of its satellite and external halo; and the smaller one on a trail. Units of nodeK. */
+const RING_R = 15.5;
+const PR_RING_R = 9;
+/** Past this many segments the Ring drops its gaps. */
+const RING_GAPS_MAX = 24;
 
 /** What the tooltip shows. React renders it; the Scene only positions it. */
 export type TipInfo =
@@ -32,7 +37,11 @@ export type TipInfo =
     external: boolean;
     /** Blockers in repos outside the config, as plain text. */
     outsideBlockers: string[];
-  };
+    /** Open pull requests that close the issue and have Pipelines, sorted by key. */
+    prs: PrKey[];
+  }
+  /** A pull request that closes no visible issue: hovered on its own trail. */
+  | { kind: "pr"; repo: string; number: number; title: string; url: string; draft: boolean; prs: PrKey[]; touch: boolean };
 
 export interface Searchable {
   key: string;
@@ -110,6 +119,13 @@ interface Trail {
   head: { head: Sprite; core: Sprite } | null;
 }
 
+/** The Ring a pull request would carry on its own trail. `on` while it does; x/y are the trail's midpoint. */
+interface PrRing { pr: PullRequest; segs: StageState[]; x: number; y: number; on: boolean }
+
+/** What can be hovered or tapped. */
+type Target = Node | Sun | PrRing;
+const isPr = (o: Target): o is PrRing => "segs" in o;
+
 interface Path { a: { x: number; y: number }; b: { x: number; y: number }; bend: number; min?: number }
 
 interface Part {
@@ -140,6 +156,7 @@ export class Scene implements SceneApi {
   private bodyLayer!: Container;
   private fxLayer!: Container;
   private dyn!: Graphics;
+  private ringG!: Graphics;
   private hlG!: Graphics;
   private W = 0;
   private H = 0;
@@ -163,13 +180,16 @@ export class Scene implements SceneApi {
   private introA = 0;
   private vm: View = { repos: [], maps: new Map(), issues: new Map(), prs: new Map() };
   private claims = new Set<string>();
-  private hover: Node | Sun | null = null;
+  private pipes: ReadonlyMap<PrKey, Pipeline[]> = new Map();
+  private issueRings = new Map<string, { prs: PrKey[]; segs: StageState[] }>();
+  private prRings = new Map<PrKey, PrRing>();
+  private hover: Target | null = null;
   /** When a lost hover closes its card: a grace so the pointer can cross the gap into the card. 0 = none pending. */
   private hoverOff = 0;
   /** The card's box and the gap it leaves to its body, in screen px, as last placed. */
   private tipBox: { x: number; y: number; w: number; h: number; gapTop: number; gapBottom: number } | null = null;
-  private selected: Node | Sun | null = null;
-  private tipFor: Node | Sun | null = null;
+  private selected: Target | null = null;
+  private tipFor: Target | null = null;
   private tipKey = "";
   private tipEl: HTMLElement | null = null;
   private mouse: { x: number; y: number } | null = null;
@@ -240,12 +260,13 @@ export class Scene implements SceneApi {
     this.gasLayer = new Container();
     this.lineLayer = new Container();
     this.dyn = new Graphics();
+    this.ringG = new Graphics();
     this.glowLayer = new Container();
     this.bodyLayer = new Container();
     this.fxLayer = new Container();
     this.hlG = new Graphics();
     this.lineLayer.addChild(this.dyn);
-    this.world.addChild(this.gLayer, this.gasLayer, this.lineLayer, this.glowLayer, this.bodyLayer, this.fxLayer, this.hlG);
+    this.world.addChild(this.gLayer, this.gasLayer, this.lineLayer, this.glowLayer, this.bodyLayer, this.ringG, this.fxLayer, this.hlG);
     this.scene.addChild(bg, this.world);
     let seed = 11;
     const srnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -544,6 +565,7 @@ export class Scene implements SceneApi {
     }
     this.claims.clear();
     this.describe();
+    this.syncRings();
   }
   private claimFor(ev: UniverseEvent) {
     if (ev.type === "bigbang") { this.claims.add(ev.map); for (const k of ev.kids) if (!this.nodes.has(k)) this.claims.add(k); }
@@ -553,6 +575,105 @@ export class Scene implements SceneApi {
   private describe() {
     const ni = [...this.vm.issues.values()].filter((i) => i.state !== "done").length;
     this.o.onDescribe(S.universe.srDescription(ni, this.vm.maps.size, this.vm.repos.length));
+  }
+
+  /* ----- Pipeline Rings ----- */
+  /** Live Pipelines by pull request. They never touch layout or Events, so they arrive apart from the view. */
+  setPipelines(byPr: ReadonlyMap<PrKey, Pipeline[]>): void {
+    this.pipes = byPr;
+    this.syncRings();
+  }
+  /** Which issues and pull requests carry a Ring: only pull requests open in the view on screen (it may be a past one). */
+  private syncRings() {
+    const issues = new Map<string, PrKey[]>();
+    const seen = new Set<PrKey>();
+    for (const key of [...this.pipes.keys()].sort()) {
+      const pr = this.vm.prs.get(key), list = this.pipes.get(key);
+      if (!pr || !list?.length) continue;
+      for (const k of pr.closes) issues.set(k, [...(issues.get(k) ?? []), key]);
+      const segs = ringOf(list);
+      if (!segs.length) continue;
+      seen.add(key);
+      const r = this.prRings.get(key);
+      // Same object across updates, so a hover or selection on it holds.
+      if (r) { r.pr = pr; r.segs = segs; }
+      else this.prRings.set(key, { pr, segs, x: 0, y: 0, on: false });
+    }
+    for (const [key, r] of this.prRings) if (!seen.has(key)) { r.on = false; this.prRings.delete(key); }
+    this.issueRings = new Map([...issues].map(([k, prs]) => [k, { prs, segs: ringOf(prs.flatMap((p) => this.pipes.get(p) ?? [])) }]));
+    if (!this.ok || !(this.hover || this.selected)) return;
+    this.dropGone();
+    this.showTip();
+  }
+  /** The issue has a body on screen for a Ring to sit on. */
+  private hasBody(key: string): boolean {
+    const n = this.nodes.get(key);
+    return !!n && !n.dying && !(n.data.external && !n.sun);
+  }
+  /** On-screen px of a length given in nodeK units, inside this repo's Galaxy. */
+  private nodePx(repo: string, units: number): number {
+    return units * nodeK(this.cam.k * (this.galaxies.get(repo)?.scale ?? 1));
+  }
+  /** Screen radius of the Ring around a Planet; 0 when it has none. */
+  private ringPx(n: Node): number {
+    return this.issueRings.get(n.key)?.segs.length ? this.nodePx(n.data.repo, RING_R) : 0;
+  }
+  /** All Rings, in one Graphics per frame. */
+  private drawRings(k: number, calm: boolean, dimF: number) {
+    const g = this.ringG, hl = this.hl, { W, H } = this;
+    g.clear();
+    const breathe = calm ? 1 : 0.7 + 0.3 * Math.sin((performance.now() / 1000) * 2.6);
+    const offScreen = (x: number, y: number, m: number) => {
+      const p = this.toScreen(x, y);
+      return p.x < -m || p.x > W + m || p.y < -m || p.y > H + m;
+    };
+    for (const [key, ring] of this.issueRings) {
+      const n = this.nodes.get(key);
+      if (!n || !ring.segs.length || (n.data.external && !n.sun)) continue;
+      const repo = n.data.repo, grow = clamp(n.ap, 0, 1.4);
+      const alpha = Math.min(1, grow) * this.vis(this.galaxies.get(repo), k) * this.fadeOf(repo) * (hl && !hl.nodes.has(n) ? dimF : 1);
+      const px = this.nodePx(repo, RING_R);
+      if (alpha < 0.01 || offScreen(n.x, n.y, px + 4)) continue;
+      this.drawRing(n.x, n.y, (px * grow) / k, this.nodePx(repo, 1) / k, ring.segs, alpha, breathe);
+    }
+    // A pull request with no visible issue: its Ring rides the middle of its trail, once the Comet has landed.
+    for (const [key, r] of this.prRings) {
+      const t = this.trails.get(key);
+      const path = t && !t.dying && t.prog >= 1 && !r.pr.closes.some((c) => this.hasBody(c)) ? this.trailPath(t) : null;
+      r.on = !!path;
+      if (!t || !path) continue;
+      ({ x: r.x, y: r.y } = this.qpt(path, 0.5));
+      const repo = r.pr.repo;
+      // Trails rest at alpha 0.5: the Ring is at full strength then, and fades in with them.
+      const alpha = Math.min(1, t.alpha * 2) * this.vis(this.galaxies.get(repo), k) * this.fadeOf(repo) * (hl && !hl.trails.has(t) ? dimF : 1);
+      const px = this.nodePx(repo, PR_RING_R);
+      if (alpha < 0.01 || offScreen(r.x, r.y, px + 4)) continue;
+      const u = this.nodePx(repo, 1) / k;
+      g.circle(r.x, r.y, 2.2 * u).fill({ color: this.C.blueText, alpha });
+      this.drawRing(r.x, r.y, px / k, u, r.segs, alpha, breathe);
+    }
+  }
+  /** One arc per Stage, clockwise from 12 o'clock. `u` is one nodeK unit in world px. */
+  private drawRing(x: number, y: number, r: number, u: number, segs: StageState[], alpha: number, breathe: number) {
+    const C = this.C, g = this.ringG, count = segs.length;
+    // Failed is thicker as well as orange, so it does not rely on colour alone.
+    const look: Record<StageState, [number, number, number]> = {
+      waiting: [C.muted, 0.9, 0.4], running: [C.ice, 2.2, breathe], passed: [C.sky, 1.7, 0.8], failed: [C.orange, 3.4, 1], skipped: [C.muted, 0.9, 0.4],
+    };
+    // Nothing left to watch: the Ring rests.
+    const rest = segs.every((s) => s === "passed") ? 0.4 : 1;
+    const merge = count > RING_GAPS_MAX;
+    const span = TAU / count, gap = count === 1 || merge ? 0 : Math.min(0.24, span * 0.3);
+    for (let i = 0, j = 1; i < count; i = j, j = i + 1) {
+      const state = segs[i] ?? "waiting";
+      // Without gaps, neighbours in the same state are one arc.
+      if (merge) while (j < count && segs[j] === state) j++;
+      const [color, width, a] = look[state];
+      const a0 = -Math.PI / 2 + i * span + gap / 2, a1 = -Math.PI / 2 + j * span - gap / 2;
+      if (j - i === count && !gap) g.circle(x, y, r);
+      else g.moveTo(x + Math.cos(a0) * r, y + Math.sin(a0) * r).arc(x, y, r, a0, a1);
+      g.stroke({ width: width * u, color, alpha: a * rest * alpha });
+    }
   }
 
   /* ----- layout ----- */
@@ -1382,6 +1503,8 @@ export class Scene implements SceneApi {
     }
     void C;
     this.drawDyn(dt, k, dimF);
+    this.drawRings(k, calm, dimF);
+    this.dropGone();
     this.drawHl(k, calm);
     this.stepParts(dt);
     this.placeLabels(k);
@@ -1577,7 +1700,8 @@ export class Scene implements SceneApi {
       const el = n.label;
       if (!el) continue;
       const p = this.toScreen(n.x, n.y);
-      const off = 9 * nodeK(k);
+      // Clear of the Ring when there is one.
+      const off = Math.max(9 * nodeK(k), this.ringPx(n));
       const x = p.x + off + 6, y = p.y - 7;
       const w = el.offsetWidth || 40;
       const box = { x0: x, x1: x + w, y0: y, y1: y + 14 };
@@ -1685,14 +1809,20 @@ export class Scene implements SceneApi {
   }
 
   /* ----- hover / tooltip ----- */
-  private pickAt(mx: number, my: number): Node | Sun | null {
-    let best: Node | Sun | null = null, bd = Infinity;
+  private pickAt(mx: number, my: number): Target | null {
+    let best: Target | null = null, bd = Infinity;
     const k = this.cam.k;
     const sr = 5 * nodeK(k);
     for (const n of this.nodes.values()) {
       if (n.dying || n.ap < 0.5 || (n.data.external && !n.sun) || this.vis(this.galaxies.get(n.data.repo), k) < 0.5) continue;
       const p = this.toScreen(n.x, n.y), d = Math.hypot(p.x - mx, p.y - my);
-      if (d <= sr + 9 && d < bd) { bd = d; best = n; }
+      // Hovering the Ring itself counts as hovering its Planet.
+      if (d <= Math.max(sr + 9, this.ringPx(n) + 5) && d < bd) { bd = d; best = n; }
+    }
+    for (const r of this.prRings.values()) {
+      if (!r.on || this.vis(this.galaxies.get(r.pr.repo), k) < 0.5) continue;
+      const p = this.toScreen(r.x, r.y), d = Math.hypot(p.x - mx, p.y - my);
+      if (d <= this.nodePx(r.pr.repo, PR_RING_R) + 7 && d < bd) { bd = d; best = r; }
     }
     for (const s of this.suns.values()) {
       if (s.dying || s.ap < 0.5 || this.vis(this.galaxies.get(s.data.repo), k) < 0.5) continue;
@@ -1701,10 +1831,21 @@ export class Scene implements SceneApi {
     }
     return best;
   }
-  private isSun(o: Node | Sun): o is Sun {
-    return this.suns.get(o.key) === o;
+  private isSun(o: Target): o is Sun {
+    return !isPr(o) && this.suns.get(o.key) === o;
   }
-  private setHover(n: Node | Sun | null) {
+  /** The body left the scene, or the pull request no longer carries its own Ring. */
+  private gone(o: Target): boolean {
+    return isPr(o) ? !o.on : this.nodes.get(o.key) !== o && this.suns.get(o.key) !== o;
+  }
+  private dropGone() {
+    const hover = !!this.hover && this.gone(this.hover), selected = !!this.selected && this.gone(this.selected);
+    if (!hover && !selected) return;
+    if (hover) { this.hover = null; this.hoverOff = 0; }
+    if (selected) this.selected = null;
+    this.showTip();
+  }
+  private setHover(n: Target | null) {
     this.hover = n;
     this.hoverOff = 0;
     this.showTip();
@@ -1735,18 +1876,21 @@ export class Scene implements SceneApi {
     }
     const touch = !this.hover;
     let info: TipInfo;
-    if (this.isSun(n)) {
+    if (isPr(n)) {
+      const d = n.pr;
+      info = { kind: "pr", repo: d.repo, number: d.number, title: d.title, url: d.url, draft: d.draft, prs: [d.key], touch };
+    } else if (this.isSun(n)) {
       const d = n.data;
       info = { kind: "sun", repo: d.repo, number: d.number, title: d.title, url: d.url, done: n.done, total: n.total, touch };
     } else {
       const d = n.data;
       const map = d.map ? this.suns.get(d.map) : undefined;
-      info = { kind: "issue", repo: d.repo, number: d.number, title: d.title, url: d.url, state: d.state, mapTitle: map ? map.data.title : null, assignees: d.state === "done" ? [] : d.assignees, touch, external: !!d.external, outsideBlockers: d.outsideBlockers ?? [] };
+      info = { kind: "issue", repo: d.repo, number: d.number, title: d.title, url: d.url, state: d.state, mapTitle: map ? map.data.title : null, assignees: d.state === "done" ? [] : d.assignees, touch, external: !!d.external, outsideBlockers: d.outsideBlockers ?? [], prs: this.issueRings.get(d.key)?.prs ?? [] };
     }
     const key = JSON.stringify(info);
+    this.tipFor = n;
     if (key !== this.tipKey) {
       this.tipKey = key;
-      this.tipFor = n;
       this.o.onTip(info);
       this.hit.href = info.url;
       this.hit.setAttribute("aria-label", S.tip.hitAria(info.repo, info.number, info.title));
@@ -1758,14 +1902,17 @@ export class Scene implements SceneApi {
     const n = this.tipFor;
     if (!n) return;
     const p = this.toScreen(n.x, n.y);
-    const r = this.isSun(n) ? n.r * sunK(this.cam.k) : 5 * nodeK(this.cam.k);
+    // The card and the hit link keep clear of the Ring.
+    const r = isPr(n) ? this.nodePx(n.pr.repo, PR_RING_R)
+      : this.isSun(n) ? n.r * sunK(this.cam.k) : Math.max(5 * nodeK(this.cam.k), this.ringPx(n));
     const el = this.tipEl;
     if (el) {
       const tw = el.offsetWidth || 220, th = el.offsetHeight || 70;
       const x = clamp(p.x - tw / 2, 8, Math.max(8, this.W - tw - 8));
       let y = p.y - r - 14 - th;
       const above = y >= 8;
-      if (!above) y = p.y + r + 14;
+      // A tall card may fit on neither side: then it stays on screen, over the body.
+      if (!above) y = clamp(p.y + r + 14, 8, Math.max(8, this.H - th - 8));
       this.tipBox = { x, y, w: tw, h: th, gapTop: above ? y + th : p.y - r, gapBottom: above ? p.y + r : y };
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }

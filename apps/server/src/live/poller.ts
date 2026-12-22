@@ -1,6 +1,6 @@
 import type { ErrorCode, LiveSnapshot, RepoStatus, UniverseData, UniverseStatus } from "@solaria/contract";
 import type { FetchResult, RateInfo } from "../github/client.ts";
-import type { RepoReply } from "../github/query.ts";
+import type { GqlPullRequest, RepoReply } from "../github/query.ts";
 import type { TokenChoice } from "../config/tokens.ts";
 import { buildUniverse } from "../snapshot/build.ts";
 
@@ -30,6 +30,13 @@ export interface PollerOptions {
 }
 
 export type PollerEvent = { kind: "snapshot"; snapshot: LiveSnapshot } | { kind: "fresh"; checkedAt: number; pollMs: number };
+
+/** One repo's open pull requests, with the token that reads it (for the pipeline reader). */
+export interface OpenRepoPrs {
+  repo: string;
+  token: string;
+  prs: GqlPullRequest[];
+}
 
 interface RepoState {
   repo: string;
@@ -92,6 +99,11 @@ export class Poller {
 
   snapshot(): LiveSnapshot {
     return this.current;
+  }
+
+  /** The open pull requests of each repo's last good reply. */
+  openPullRequests(): OpenRepoPrs[] {
+    return this.repos.flatMap((r) => (r.token && r.reply ? [{ repo: r.repo, token: r.token, prs: r.reply.prs ?? [] }] : []));
   }
 
   /** The Universes that changed in the last HISTORY_MS, oldest first, so a reloaded browser can rebuild its timeline. */

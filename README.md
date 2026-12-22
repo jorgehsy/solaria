@@ -75,7 +75,7 @@ pnpm start
 
 `pnpm start` builds the web app once and serves it at `http://127.0.0.1:4747` (`PORT` changes the port). The server only listens on `127.0.0.1` and never opens the browser.
 
-- **Token**: a fine-grained, read-only token with Issues read and Pull requests read is enough. Repos of another owner can use their own `GITHUB_TOKEN_<OWNER>` (owner in capitals, `-` as `_`), which wins over `GITHUB_TOKEN` for that owner. The startup log prints which variable each repo uses (`owner/repo → GITHUB_TOKEN_ACME`), never the token.
+- **Token**: a fine-grained, read-only token with Issues read and Pull requests read is enough. Add Actions read to see the Rings (the checks of open pull requests, live). Repos of another owner can use their own `GITHUB_TOKEN_<OWNER>` (owner in capitals, `-` as `_`), which wins over `GITHUB_TOKEN` for that owner. The startup log prints which variable each repo uses (`owner/repo → GITHUB_TOKEN_ACME`), never the token.
 - **Config**: `solaria.config.json` is exactly `{ "repos": ["owner/repo", ...] }`. A broken file stops the server with the exact problem. Without the file, Solaria shows the demo Universe.
 - **Polling**: Solaria asks GitHub every 60 s while a browser tab is open and every 5 min otherwise, slowing down when under 20% of the hourly budget is left or when many repos would spend more than 1,500 GraphQL points an hour. If GitHub fails, the last good data stays on screen, marked stale.
 

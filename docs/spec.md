@@ -28,7 +28,7 @@ Out of scope:
 - Writing to GitHub. Solaria only reads.
 - Phone and small-screen layouts (laptop only in this stage).
 - i18n or locale layer.
-- Signals from branches, commits, commit trailers, the `en-curso` label, GitHub Actions, and the Claude-vs-human colour. Dropped; the events `agent`, `human`, `glow` and `action` do not exist.
+- Signals from branches, commits, commit trailers, the `en-curso` label, and the Claude-vs-human colour. Dropped; the events `agent`, `human`, `glow` and `action` do not exist.
 - Webhooks (a local tool has no public endpoint).
 
 Source: #1, #7 (dropped list), #11, ADR 0002.
@@ -116,6 +116,8 @@ Query: one GraphQL query per repo on each poll, covering:
 - the last 20 closed PRs (merged or not, with the issues they close) for the snapshot.
 
 No branch or commit queries (ADR 0002). REST is only the fallback if GraphQL ever fails; no REST or ETag rules are specified.
+
+Pipelines of open pull requests (Rings) are the exception to one-query-per-poll: they come from the GitHub Actions REST API on their own channel, see [ADR 0007](adr/0007-pipelines-come-from-github-actions.md). They need the optional Actions read permission.
 
 Token permissions: fine-grained Issues read + Pull requests read, plus Metadata read; classic `repo` for private repos, none for public. A fine-grained token has one resource owner and reads private repos of that owner only. Orgs may require admin approval (until approved the token reads public data only) and classic tokens may need SSO authorization; both surface as `no_access` with a hint (see [Multi-owner](#multi-owner)).
 

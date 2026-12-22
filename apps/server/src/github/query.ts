@@ -35,6 +35,8 @@ export const REPO_QUERY = /* GraphQL */ `
           url
           isDraft
           createdAt
+          headRefName
+          headRepository { nameWithOwner }
           closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
         }
       }
@@ -81,6 +83,10 @@ export interface GqlPullRequest {
   url: string;
   isDraft: boolean;
   createdAt: string;
+  /** The branch the pull request comes from (absent in replies saved before Pipelines). */
+  headRefName?: string;
+  /** The repo that branch lives in; null when the fork was deleted. */
+  headRepository?: { nameWithOwner: string } | null;
   closingIssuesReferences?: { nodes: GqlRef[] } | null;
 }
 export interface GqlClosedPullRequest {

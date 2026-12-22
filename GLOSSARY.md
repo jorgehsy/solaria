@@ -24,6 +24,13 @@ _Avoid_: orphan (in user-facing text).
 
 **Comet**: A newly opened pull request, travelling to the issue it closes.
 
+**Pipeline**: The latest GitHub Actions run of one workflow for an open pull request.
+
+**Stage**: One job of a Pipeline, such as lint or tests.
+_Avoid_: job (in user-facing text).
+
+**Ring**: The circle around a Planet or Gas issue showing the Pipelines of the open pull requests that close it, one segment per Stage. A pull request that closes no visible issue carries its Ring on its own trail.
+
 **Event**: One change between two snapshots, shown as a line in the Activity log and as an animation in the universe. Every event has one of the space names below.
 
 **Big Bang**: The event of a new Map appearing.

@@ -105,3 +105,33 @@ export type History = z.infer<typeof History>;
 /** SSE event names on `GET /api/events`. */
 export const SSE_SNAPSHOT = "snapshot";
 export const SSE_FRESH = "fresh";
+
+/** One stage (a GitHub Actions job) of a Pipeline. `waiting` includes stages expected from the last good run. */
+export const StageState = z.enum(["waiting", "running", "passed", "failed", "skipped"]);
+export type StageState = z.infer<typeof StageState>;
+export const Stage = z.strictObject({
+  name: z.string(),
+  state: StageState,
+  /** Epoch ms; 0 when it has not started or ended. */
+  startedAt: z.number(), endedAt: z.number(),
+  /** The job's page on GitHub; empty for a stage GitHub has not listed yet. */
+  url: z.string(),
+  /** The step running now, or the first one that failed. `number` counts from 1 within `total`. */
+  step: z.strictObject({ name: z.string(), number: z.number().int(), total: z.number().int() }).nullable(),
+});
+export type Stage = z.infer<typeof Stage>;
+/** The latest run of one workflow for one open pull request (ADR 0007). */
+export const Pipeline = z.strictObject({
+  /** `owner/repo@runId`. */
+  key: z.string(), repo: RepoName, pr: Key, name: z.string(), branch: z.string(), url: z.string(),
+  state: StageState,
+  startedAt: z.number(), endedAt: z.number(),
+  /** The median duration (ms) of the workflow's last good runs; 0 when unknown. */
+  usualMs: z.number(),
+  stages: z.array(Stage),
+});
+export type Pipeline = z.infer<typeof Pipeline>;
+/** SSE event `pipelines`: every known Pipeline, sent whole on connect and on every change. */
+export const Pipelines = z.strictObject({ pipelines: z.array(Pipeline) });
+export type Pipelines = z.infer<typeof Pipelines>;
+export const SSE_PIPELINES = "pipelines";

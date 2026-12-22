@@ -135,7 +135,7 @@ Solaria also shows changes between refreshes as events in the Activity log and t
 - Branches and branch names
 - Commits and commit trailers
 - Labels, including `en-curso`
-- GitHub Actions and checks
+- GitHub Actions runs that do not belong to an open pull request (those that do are drawn as a Ring)
 - Issue text other than the `Blocked by:` line
 
 Because of this, the token never needs Contents permission.
