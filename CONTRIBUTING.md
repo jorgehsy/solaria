@@ -16,6 +16,10 @@ pnpm dev      # server on 127.0.0.1:4747, Vite on 127.0.0.1:5173
 
 No token? Leave out `solaria.config.json` and you get the demo Universe.
 
+## Branches
+
+Solaria is trunk-based: branch from `main`, keep the branch short-lived, and open the pull request against `main`. There is no `develop` branch. Details: [docs/agents/development.md](docs/agents/development.md).
+
 ## Before you open a pull request
 
 ```sh

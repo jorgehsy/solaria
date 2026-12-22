@@ -1,5 +1,9 @@
 # solaria
 
+## Development
+
+Trunk-based: `main` is the only long-lived branch; work goes in short branches merged back by pull request. No `develop`. Read `docs/agents/development.md` before branching, committing or releasing. The `solaria-dev` agent (`.claude/agents/solaria-dev.md`) implements work this way.
+
 ## Agent skills
 
 ### Issue tracker
