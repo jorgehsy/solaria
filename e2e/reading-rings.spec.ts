@@ -53,3 +53,16 @@ test("a token without Actions read shows the issue with no pipeline", async ({ p
   await expect(page.locator(".tip")).toContainText("In review");
   await expect(page.locator(".tip .ci")).toHaveCount(0);
 });
+
+test("the demo panel runs a simulated pipeline that fails", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".lab-map")).toHaveCount(1);
+  await page.keyboard.press("d");
+  // Two clicks for the two open pull requests, so the one closing issue 7 is among them.
+  for (let i = 0; i < 2; i++) await page.locator("button[data-ev=pipelineFail]").click();
+  await page.keyboard.press("d");
+  await hoverIssue(page, 7);
+  await expect(page.locator(".tip .ci-name")).toHaveText("Simulated CI");
+  await expect(page.locator(".tip .ci-status.is-failed")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".tip .ci-stages li.is-failed")).toContainText("unit tests");
+});

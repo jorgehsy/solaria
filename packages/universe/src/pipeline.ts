@@ -146,15 +146,21 @@ function demoPipeline(pr: PullRequest, now: number): Pipeline {
   const phase = (now + offset) % cycle;
   // A finished demo run is the previous loop's, so its times are always in the past.
   const startedAt = now - phase - (fate ? cycle : 0);
-  const at = (sec: number) => startedAt + sec * 1000;
   const runId = 1_000_000 + (h % 9_000_000);
+  return madeUpRun(pr, { startedAt, fails: fate === "failed", second: 1000, runId }, now);
+}
+
+function madeUpRun(pr: PullRequest, o: { startedAt: number; fails: boolean; /** Length of a demo second, in ms. */ second: number; runId: number }, now: number): Pipeline {
+  const { startedAt, fails, runId } = o;
+  const at = (sec: number) => startedAt + sec * o.second;
   const url = `https://github.com/${pr.repo}/actions/runs/${runId}`;
   /** In the failed run, unit tests break partway and the stages after them never run. */
   const failedAt = 40;
   const stages = DEMO_STAGES.map((d, n): Stage => {
-    const to = fate === "failed" && d.name === "unit tests" ? failedAt : d.to;
-    const skipped = fate === "failed" && d.from >= BUILD_FROM;
-    const state: StageState = skipped ? "skipped" : now < at(d.from) ? "waiting" : now < at(to) ? "running" : fate === "failed" && d.name === "unit tests" ? "failed" : "passed";
+    const breaks = fails && d.name === "unit tests";
+    const to = breaks ? failedAt : d.to;
+    const skipped = fails && d.from >= BUILD_FROM && now >= at(failedAt);
+    const state: StageState = skipped ? "skipped" : now < at(d.from) ? "waiting" : now < at(to) ? "running" : breaks ? "failed" : "passed";
     const stepAt = (share: number) => {
       const number = Math.min(DEMO_STEPS.length, 1 + Math.floor(share * DEMO_STEPS.length));
       return { name: DEMO_STEPS[number - 1] ?? "", number, total: DEMO_STEPS.length };
@@ -168,12 +174,12 @@ function demoPipeline(pr: PullRequest, now: number): Pipeline {
       url: started ? `${url}/job/${runId * 10 + n}` : "",
     };
   });
-  const state: StageState = fate === "failed" ? "failed" : now < at(DEMO_RUN) ? "running" : "passed";
+  const state: StageState = now < at(fails ? failedAt : DEMO_RUN) ? "running" : fails ? "failed" : "passed";
   return {
     key: `${pr.repo}@${runId}`, repo: pr.repo, pr: pr.key, name: "CI", branch: `demo/pr-${pr.number}`, url, state,
     startedAt,
     endedAt: state === "failed" ? at(failedAt) : state === "passed" ? at(DEMO_RUN) : 0,
-    usualMs: DEMO_RUN * 1000,
+    usualMs: DEMO_RUN * o.second,
     stages,
   };
 }
@@ -181,4 +187,22 @@ function demoPipeline(pr: PullRequest, now: number): Pipeline {
 /** Made-up pipelines for the demo Universe's open pull requests: the same for the same PR and moment. */
 export function demoPipelines(u: Universe, now: number): Pipeline[] {
   return Object.values(u.prs).map((pr) => demoPipeline(pr, now));
+}
+
+/** A pipeline started from the demo panel. */
+export interface Simulation {
+  startedAt: number;
+  fails: boolean;
+}
+
+/** Simulated runs go four times faster than the demo's own, so a whole one takes about half a minute. */
+const SIM_SECOND = 250;
+/** How long a simulated run stays on screen from its start: the run, then a rest on its result. */
+export const SIMULATION_MS = DEMO_RUN * SIM_SECOND + DEMO_REST * 1000;
+
+/** The simulated run at `now`. Its name says it is pretend, and its links lead to the pull request's own checks page. */
+export function simulatedPipeline(pr: PullRequest, sim: Simulation, name: string, now: number): Pipeline {
+  const p = madeUpRun(pr, { ...sim, second: SIM_SECOND, runId: 0 }, now);
+  const url = `${pr.url}/checks`;
+  return { ...p, key: `${pr.repo}@simulated-${pr.number}`, name, url, stages: p.stages.map((s) => ({ ...s, url: s.url && url })) };
 }

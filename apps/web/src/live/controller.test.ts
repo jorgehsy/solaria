@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyUniverse, issueKey } from "@solaria/universe";
+import { emptyUniverse, issueKey, makeDemoUniverse } from "@solaria/universe";
 import type { Issue, Universe, UniverseEvent, View } from "@solaria/universe";
 import type { LiveSnapshot } from "@solaria/contract";
 import { Controller, GAP_MS, QUEUE_GAP, REPLAY_REST } from "./controller.ts";
@@ -258,5 +258,38 @@ describe("Controller: pipelines", () => {
     expect(c.getState().pipelines).not.toEqual(first);
     c.stop();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("runs a simulated pipeline in place of a live one, then gives the real one back", () => {
+    vi.useFakeTimers({ now: T0 });
+    const { c } = setup();
+    const u = makeDemoUniverse(T0);
+    const key = Object.keys(u.prs)[0]!;
+    c.live({ mode: "live", status: { state: "ok" }, repos: [], checkedAt: T0, pollMs: 60_000, universe: { ...u, prs: { [key]: u.prs[key]! } } });
+    const real = { key: "a/b@1", repo: u.prs[key]!.repo, pr: key, name: "CI", branch: "x", url: "u", state: "passed" as const, startedAt: T0, endedAt: T0, usualMs: 0, stages: [] };
+    c.pipelines([real]);
+    const framed = vi.fn();
+    c.simulatePipeline(true, framed);
+    expect(framed).toHaveBeenCalledWith(expect.objectContaining({ prs: [key] }));
+    expect(c.getState().pipelines).toMatchObject([{ pr: key, name: "Simulated CI", state: "running" }]);
+    // News from the server does not end it early.
+    c.pipelines([{ ...real, usualMs: 5 }]);
+    vi.advanceTimersByTime(12_000);
+    expect(c.getState().pipelines).toMatchObject([{ name: "Simulated CI", state: "failed" }]);
+    vi.advanceTimersByTime(60_000);
+    expect(c.getState().pipelines).toEqual([{ ...real, usualMs: 5 }]);
+    expect(vi.getTimerCount()).toBe(0);
+    c.stop();
+  });
+
+  it("brings a new pull request first when none is free", () => {
+    vi.useFakeTimers({ now: T0 });
+    const { c } = setup();
+    c.live({ mode: "live", status: { state: "ok" }, repos: [], checkedAt: T0, pollMs: 60_000, universe: { ...makeDemoUniverse(T0), prs: {} } });
+    c.simulatePipeline(false, () => undefined);
+    expect(c.getState().pipelines).toEqual([]);
+    vi.advanceTimersByTime(4000);
+    expect(c.getState().pipelines).toMatchObject([{ name: "Simulated CI", state: "running" }]);
+    c.stop();
   });
 });

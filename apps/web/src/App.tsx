@@ -164,6 +164,9 @@ export function App() {
     controller.demo(k);
   }, []);
 
+  // The camera goes to the pull request, so it is clear which Ring is the simulated one.
+  const simulate = useCallback((fails: boolean) => controller.simulatePipeline(fails, (t) => sceneRef.current?.travel(t, 800)), []);
+
   const setTour = useCallback((on: boolean) => {
     setTourOn(on);
     try { localStorage.setItem(TOUR_KEY, on ? "1" : "0"); } catch { /* storage blocked */ }
@@ -285,7 +288,7 @@ export function App() {
       <ActivityLog log={state.log} reducedMotion={still()} onHover={highlight} onGo={go} onSeen={seen} />
       <Legend />
       {searchOpen && <Search searchables={() => sceneRef.current?.searchables() ?? []} onChoose={choose} onClose={closeSearch} />}
-      {demoOpen && <DemoPanel live={state.mode === "live"} onEvent={demo} />}
+      {demoOpen && <DemoPanel live={state.mode === "live"} onEvent={demo} onPipeline={simulate} />}
       <Tooltip ref={tipRef} tip={tip} pipelines={state.pipelines} />
       <UniverseCard state={state} now={now} />
       {notice && <Card title={notice.title} hint={notice.text} />}

@@ -180,6 +180,11 @@ Log row = tag + sentence, then ` · ${repo} · ${ago}`. `${refs}` is a comma lis
 | `demo.supernova.hint` | PR merged | |
 | `demo.fade.label` | Fade | Button (event `prgone`) |
 | `demo.fade.hint` | PR closed without merging | |
+| `demo.pipeline.label` | Pipeline | Button (ADR 0007) |
+| `demo.pipeline.hint` | Checks run and pass on an open PR | |
+| `demo.pipelineFail.label` | Failed pipeline | Button |
+| `demo.pipelineFail.hint` | Checks run and break on an open PR | |
+| `demo.simulatedName` | Simulated CI | Name of the pretend pipeline on the hover card |
 | `demo.testPrTitle` | Test PR | Title of the PR the Comet button creates. Artifact L2483 (no "Example:" prefix) |
 
 ## 7. Status, errors & empty states

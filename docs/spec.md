@@ -209,7 +209,7 @@ Event types (code name to user-facing tag):
 - No `assigned` event. `agent`, `human`, `glow`, `action` do not exist.
 - The Satellite already shows assignment.
 - Activity log ("Activity"): row = tag + sentence + ` · repo · ago`; Map titles shown without prefix inside «». Row buttons: show in the Universe, open on GitHub. Text per event is in copy deck section 5.
-- Demo panel (key D, shown even when live works): one button per event (Big Bang, Rift, Flare, Adopt, Comet, Supernova, Fade; no Close button). Live-data demo events are pretend and vanish on the next refresh. Demo Universe is the fictional `acme` team in copy deck section 8, seeded random.
+- Demo panel (key D, shown even when live works): one button per event (Big Bang, Rift, Flare, Adopt, Comet, Supernova, Fade; no Close button), plus Pipeline and Failed pipeline, which run a simulated pipeline (about 30 s, named "Simulated CI") on an open pull request. Live-data demo events are pretend and vanish on the next refresh. Demo Universe is the fictional `acme` team in copy deck section 8, seeded random.
 
 Source: #11 (items 3, 5, 7), #14, GLOSSARY.md, `docs/copy/ui-strings.md`.
 

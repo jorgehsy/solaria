@@ -7,6 +7,7 @@ All notable changes to Solaria. The format follows [Keep a Changelog](https://ke
 ### Added
 
 - Rings: a Planet whose open pull request has checks running shows a Ring with one segment per stage, updated every few seconds. Hover it to see the stage and step it is in, how long it has taken, how long it usually takes and what failed. Works with any runner GitHub Actions uses. The token needs Actions read for it; without it everything else works as before.
+- Demo panel (key D): Pipeline and Failed pipeline buttons run a simulated pipeline on an open pull request, in the demo Universe or on your own data.
 
 ## [1.0.0] - 2026-11-28
 

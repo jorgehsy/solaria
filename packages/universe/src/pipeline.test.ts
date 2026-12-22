@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoPipelines, flowOf, insightOf, pipelinesByPr, ringOf, visibleStages } from "./pipeline.ts";
+import { SIMULATION_MS, demoPipelines, flowOf, insightOf, pipelinesByPr, ringOf, simulatedPipeline, visibleStages } from "./pipeline.ts";
 import type { Pipeline, Stage, StageState } from "./pipeline.ts";
 import { makeDemoUniverse } from "./demo.ts";
 
@@ -131,5 +131,25 @@ describe("demoPipelines", () => {
     }
     expect([...seen]).toEqual(expect.arrayContaining(["changes", "lint", "unit tests", "build", "gate"]));
     expect(parallel).toBe(true);
+  });
+});
+
+describe("simulatedPipeline", () => {
+  const pr = Object.values(makeDemoUniverse(NOW).prs)[0]!;
+  const at = (ms: number, fails: boolean) => simulatedPipeline(pr, { startedAt: NOW, fails }, "Simulated CI", NOW + ms);
+  it("starts at its first stage and passes before it leaves the screen", () => {
+    expect(at(0, false)).toMatchObject({ state: "running", startedAt: NOW, name: "Simulated CI", pr: pr.key });
+    expect(ringOf([at(0, false)])).toEqual(["running", "waiting", "waiting", "waiting", "waiting"]);
+    expect(ringOf([at(SIMULATION_MS - 1, false)])).toEqual(["passed", "passed", "passed", "passed", "passed"]);
+  });
+  it("gives no hint of the failure until it happens", () => {
+    expect(at(5 * SEC, true).stages.map((s) => s.state)).toEqual(["passed", "running", "running", "waiting", "waiting"]);
+    const end = at(SIMULATION_MS - 1, true);
+    expect(end.state).toBe("failed");
+    expect(end.stages.map((s) => s.state)).toEqual(["passed", "passed", "failed", "skipped", "skipped"]);
+  });
+  it("links only to the pull request's own checks page", () => {
+    const p = at(SIMULATION_MS - 1, false);
+    expect(new Set([p.url, ...p.stages.map((s) => s.url)])).toEqual(new Set([`${pr.url}/checks`]));
   });
 });

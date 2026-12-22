@@ -1,8 +1,9 @@
 import {
-  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, demoPipelines, release, settle, viewOf, repoOf, seeded,
+  diff, emptyMasks, emptyUniverse, holdFor, makeDemoUniverse, demoEvent, demoPipelines, release, simulatedPipeline, SIMULATION_MS, settle, viewOf, repoOf, seeded,
 } from "@solaria/universe";
-import type { DemoEventKind, IssueKey, Masks, PrKey, Universe, UniverseEvent, View } from "@solaria/universe";
+import type { DemoEventKind, IssueKey, Masks, PrKey, Simulation, Universe, UniverseEvent, View } from "@solaria/universe";
 import type { LiveSnapshot, Pipeline, RepoStatus, UniverseStatus } from "@solaria/contract";
+import { S } from "../ui/strings.ts";
 
 /** One event plays every 1.5 s (spec section 7). */
 export const QUEUE_GAP = 1500;
@@ -20,6 +21,8 @@ export const TIMELINE_WINDOW = 3 * 60 * 60 * 1000;
 const TIMELINE_MAX = 300;
 /** Demo mode: how often the made-up pipelines move on. */
 const DEMO_PIPELINES_MS = 1000;
+/** Time for a demo Comet to play before what needed it goes on. */
+const DEMO_COMET_MS = 3600;
 /** A replay rests this long on the landed event before going back to the present. */
 export const REPLAY_REST = 1800;
 
@@ -105,7 +108,12 @@ export class Controller {
   /** Bumped when a replay starts or ends, so callbacks from an older one do nothing. */
   private replayToken = 0;
   private replayTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Moves the made-up pipelines on: always in demo mode, and with live data while a simulation runs. */
   private demoTimer: ReturnType<typeof setInterval> | undefined;
+  /** The Pipelines the server sent, without any simulated one. */
+  private sent: Pipeline[] = [];
+  /** Pipelines started from the demo panel; each stands in for its pull request's own until it ends. */
+  private simulations = new Map<PrKey, Simulation>();
 
   constructor(opts: { reducedMotion: () => boolean }) {
     this.reducedMotion = opts.reducedMotion;
@@ -151,19 +159,58 @@ export class Controller {
   startDemo(now = Date.now()): void {
     this.set({ mode: "demo", status: { state: "ok" } });
     this.ingest(makeDemoUniverse(now));
+    this.runDemoPipelines(now);
+  }
+  private runDemoPipelines(now: number): void {
     this.stopDemoPipelines();
-    this.pipelines(demoPipelines(this.latest, now));
-    this.demoTimer = setInterval(() => this.pipelines(demoPipelines(this.latest, Date.now())), DEMO_PIPELINES_MS);
+    this.demoTimer = setInterval(() => this.showPipelines(Date.now()), DEMO_PIPELINES_MS);
+    this.showPipelines(now);
   }
 
   /** Every known Pipeline, whole each time. Listeners hear only of real changes. */
   pipelines(list: Pipeline[]): void {
+    this.sent = list;
+    this.showPipelines(Date.now());
+  }
+  private showPipelines(now: number): void {
+    const demo = this.state.mode === "demo";
+    const simulated: Pipeline[] = [];
+    for (const [k, sim] of this.simulations) {
+      const pr = this.latest.prs[k];
+      if (!pr || now - sim.startedAt >= SIMULATION_MS) this.simulations.delete(k);
+      else simulated.push(simulatedPipeline(pr, sim, S.demo.simulatedName, now));
+    }
+    if (!demo && !this.simulations.size) this.stopDemoPipelines();
+    const own = demo ? demoPipelines(this.latest, now) : this.sent;
+    const list = [...own.filter((p) => !this.simulations.has(p.pr)), ...simulated];
     if (JSON.stringify(list) !== JSON.stringify(this.state.pipelines)) this.set({ pipelines: list });
+  }
+
+  /**
+   * A demo-panel button: run a pretend pipeline on an open pull request, one that has none simulated yet.
+   * With none left, a Comet brings a new pull request first. `onStart` gets what to frame.
+   */
+  simulatePipeline(fails: boolean, onStart: (t: Targets) => void): void {
+    const free = Object.values(this.latest.prs).filter((p) => !this.simulations.has(p.key));
+    const pr = free[Math.floor(this.rng() * free.length)];
+    if (!pr) {
+      this.demo("comet");
+      setTimeout(() => { if (Object.keys(this.latest.prs).some((k) => !this.simulations.has(k))) this.simulatePipeline(fails, onStart); }, DEMO_COMET_MS);
+      return;
+    }
+    const now = Date.now();
+    this.simulations.set(pr.key, { startedAt: now, fails });
+    this.runDemoPipelines(now);
+    onStart({ issues: pr.closes.slice(), maps: [], repos: [pr.repo], prs: [pr.key] });
   }
 
   /** A live snapshot from the server: its health, then its Universe. */
   live(snap: LiveSnapshot): void {
-    this.stopDemoPipelines();
+    if (this.state.mode === "demo") {
+      this.stopDemoPipelines();
+      this.simulations.clear();
+      this.set({ pipelines: [] });
+    }
     // The first snapshot with data draws quietly, like a first load: no storm of Rifts.
     const last = this.state.checkedAt;
     if (last === 0 && snap.checkedAt > 0) this.first = true;
@@ -224,7 +271,7 @@ export class Controller {
       return;
     }
     this.demo(r.first);
-    if (r.first === "comet") setTimeout(() => this.demo(kind), 3600);
+    if (r.first === "comet") setTimeout(() => this.demo(kind), DEMO_COMET_MS);
   }
 
   pending(): number {

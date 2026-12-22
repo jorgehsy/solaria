@@ -193,6 +193,9 @@ export const S = {
     comet: { label: "Comet", hint: "PR opened" },
     supernova: { label: "Supernova", hint: "PR merged" },
     fade: { label: "Fade", hint: "PR closed without merging" },
+    pipeline: { label: "Pipeline", hint: "Checks run and pass on an open PR" },
+    pipelineFail: { label: "Failed pipeline", hint: "Checks run and break on an open PR" },
+    simulatedName: "Simulated CI",
     testPrTitle: "Test PR",
   },
   err: {
