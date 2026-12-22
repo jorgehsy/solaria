@@ -5,7 +5,7 @@ import globals from "globals";
 
 /** Shared flat config for every workspace. */
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/.turbo/**", "reference/**", "test-results/**", "playwright-report/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/.turbo/**", "reference/**", "test-results/**", "playwright-report/**", ".remember/**", ".claude/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
