@@ -23,6 +23,6 @@ GitHub GraphQL ──> apps/server ──SSE snapshot──> apps/web
 Rules that hold everywhere:
 
 - Only the server holds tokens and talks to GitHub, and it only reads (ADR 0001).
-- Signals come from issues and pull requests only, never branches or commits (ADR 0002).
+- Signals come from issues and pull requests only, never branches or commits (ADR 0002). The one exception is the Pipelines of open pull requests, read from GitHub Actions on their own channel (ADR 0007).
 - The server builds the snapshot; the browser diffs and animates (ADR 0003).
 - React never holds Pixi objects; the Scene keeps its own maps (ADR 0005).

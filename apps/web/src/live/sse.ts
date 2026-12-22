@@ -1,4 +1,4 @@
-import { FreshNote, SSE_FRESH, SSE_SNAPSHOT, ServerSnapshot } from "@solaria/contract";
+import { FreshNote, Pipelines, SSE_FRESH, SSE_PIPELINES, SSE_SNAPSHOT, ServerSnapshot } from "@solaria/contract";
 import type { Controller } from "./controller.ts";
 
 /**
@@ -14,6 +14,10 @@ export function followLive(controller: Controller, url = "/api/events"): () => v
   es.addEventListener(SSE_FRESH, (e) => {
     const note = FreshNote.safeParse(JSON.parse((e as MessageEvent<string>).data));
     if (note.success) controller.fresh(note.data.checkedAt, note.data.pollMs);
+  });
+  es.addEventListener(SSE_PIPELINES, (e) => {
+    const msg = Pipelines.safeParse(JSON.parse((e as MessageEvent<string>).data));
+    if (msg.success) controller.pipelines(msg.data.pipelines);
   });
   return () => es.close();
 }

@@ -28,7 +28,7 @@ Out of scope:
 - Writing to GitHub. Solaria only reads.
 - Phone and small-screen layouts (laptop only in this stage).
 - i18n or locale layer.
-- Signals from branches, commits, commit trailers, the `en-curso` label, GitHub Actions, and the Claude-vs-human colour. Dropped; the events `agent`, `human`, `glow` and `action` do not exist.
+- Signals from branches, commits, commit trailers, the `en-curso` label, and the Claude-vs-human colour. Dropped; the events `agent`, `human`, `glow` and `action` do not exist.
 - Webhooks (a local tool has no public endpoint).
 
 Source: #1, #7 (dropped list), #11, ADR 0002.
@@ -116,6 +116,10 @@ Query: one GraphQL query per repo on each poll, covering:
 - the last 20 closed PRs (merged or not, with the issues they close) for the snapshot.
 
 No branch or commit queries (ADR 0002). REST is only the fallback if GraphQL ever fails; no REST or ETag rules are specified.
+
+Pipelines of open pull requests (drawn as black holes) are the exception to one-query-per-poll: they come from the GitHub Actions REST API on their own channel, see [ADR 0007](adr/0007-pipelines-come-from-github-actions.md). They need the optional Actions read permission; without it there are no black holes and everything else works.
+
+Each open pull request with checks running or waiting gets one small black hole just outside its repo's Galaxy, in space the layout keeps free, so it never covers issues, Suns or labels. It continuously swallows dust. It is blue while running; when everything passes it shrinks and disappears, and checks that had already passed show nothing. A failed one is orange with two jets (not colour alone) and stays 30 minutes after the run ended, even if the pull request is merged or closed meanwhile, as long as Solaria saw the failure while it was open (a server restart forgets it); a newer run of the same workflow on the open pull request replaces it. Hover or tap opens the card with stages, time and the failed step, and an issue's hover card also lists the pipelines of the pull requests that close it. When a Galaxy has more pull requests with checks than free spots, the last black hole stands for several. A replay of the past has no black holes.
 
 Token permissions: fine-grained Issues read + Pull requests read, plus Metadata read; classic `repo` for private repos, none for public. A fine-grained token has one resource owner and reads private repos of that owner only. Orgs may require admin approval (until approved the token reads public data only) and classic tokens may need SSO authorization; both surface as `no_access` with a hint (see [Multi-owner](#multi-owner)).
 
@@ -207,7 +211,7 @@ Event types (code name to user-facing tag):
 - No `assigned` event. `agent`, `human`, `glow`, `action` do not exist.
 - The Satellite already shows assignment.
 - Activity log ("Activity"): row = tag + sentence + ` · repo · ago`; Map titles shown without prefix inside «». Row buttons: show in the Universe, open on GitHub. Text per event is in copy deck section 5.
-- Demo panel (key D, shown even when live works): one button per event (Big Bang, Rift, Flare, Adopt, Comet, Supernova, Fade; no Close button). Live-data demo events are pretend and vanish on the next refresh. Demo Universe is the fictional `acme` team in copy deck section 8, seeded random.
+- Demo panel (key D, shown even when live works): one button per event (Big Bang, Rift, Flare, Adopt, Comet, Supernova, Fade; no Close button), plus Pipeline and Failed pipeline, which run a simulated pipeline (about 30 s, named "Simulated CI") on an open pull request; a failed one also stays 30 minutes. Live-data demo events are pretend and vanish on the next refresh. Demo Universe is the fictional `acme` team in copy deck section 8, seeded random.
 
 Source: #11 (items 3, 5, 7), #14, GLOSSARY.md, `docs/copy/ui-strings.md`.
 

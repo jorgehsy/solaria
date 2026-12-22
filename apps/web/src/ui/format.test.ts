@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cadenceText, oldAfter } from "./format.ts";
+import { duration, cadenceText, oldAfter } from "./format.ts";
 import { S } from "./strings.ts";
 
 describe("oldAfter", () => {
@@ -28,5 +28,15 @@ describe("cadenceText", () => {
 
   it("fills the healthy tooltip", () => {
     expect(S.statusTip.ok(cadenceText(96_000))).toBe("All good. Checking GitHub every 96 s.");
+  });
+});
+
+describe("duration", () => {
+  it("reads in seconds, minutes and hours", () => {
+    expect(duration(0)).toBe("0 s");
+    expect(duration(45_400)).toBe("45 s");
+    expect(duration(120_000)).toBe("2 min");
+    expect(duration(125_000)).toBe("2 min 5 s");
+    expect(duration(3_780_000)).toBe("1 h 3 min");
   });
 });

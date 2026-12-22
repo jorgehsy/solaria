@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { History, ServerSnapshot } from "@solaria/contract";
+import { pipelinesByPr } from "@solaria/universe";
 import type { DemoEventKind } from "@solaria/universe";
 import { Controller } from "./live/controller.ts";
 import { followLive } from "./live/sse.ts";
@@ -87,6 +88,7 @@ export function App() {
         scene.setTipElement(tipRef.current);
         scene.setNotesShown(cardsShown.current);
         controller.attachScene(scene);
+        scene.setPipelines(pipelinesByPr(controller.getState().pipelines));
       } else {
         setNotice({ title: S.err.webgl.title, text: r === "nowebgl" ? S.err.webgl.text : S.err.webgl.initFailed });
       }
@@ -122,6 +124,10 @@ export function App() {
   }, []);
 
   useEffect(() => { document.title = S.brand.pageTitle; }, []);
+
+  // Pipelines are about now: none while the past is on screen.
+  const replaying = !!state.replay;
+  useEffect(() => { sceneRef.current?.setPipelines(pipelinesByPr(replaying ? [] : state.pipelines)); }, [state.pipelines, replaying]);
 
   // Error and empty states at each Galaxy: ghost, dimmed stale data, small cards, quiet lines.
   useEffect(() => {
@@ -159,6 +165,9 @@ export function App() {
     if (tourOnRef.current) sceneRef.current?.tourStart();
     controller.demo(k);
   }, []);
+
+  // The camera goes to the Galaxy, so the new black hole is in sight.
+  const simulate = useCallback((fails: boolean) => controller.simulatePipeline(fails, (t) => sceneRef.current?.travel(t, 800)), []);
 
   const setTour = useCallback((on: boolean) => {
     setTourOn(on);
@@ -281,8 +290,8 @@ export function App() {
       <ActivityLog log={state.log} reducedMotion={still()} onHover={highlight} onGo={go} onSeen={seen} />
       <Legend />
       {searchOpen && <Search searchables={() => sceneRef.current?.searchables() ?? []} onChoose={choose} onClose={closeSearch} />}
-      {demoOpen && <DemoPanel live={state.mode === "live"} onEvent={demo} />}
-      <Tooltip ref={tipRef} tip={tip} />
+      {demoOpen && <DemoPanel live={state.mode === "live"} onEvent={demo} onPipeline={simulate} />}
+      <Tooltip ref={tipRef} tip={tip} pipelines={state.pipelines} />
       <UniverseCard state={state} now={now} />
       {notice && <Card title={notice.title} hint={notice.text} />}
       <p className="sr-only" id="uDesc">{desc}</p>

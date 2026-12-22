@@ -1,5 +1,5 @@
 import { packEnclose, packSiblings } from "d3-hierarchy";
-import type { IssueKey } from "./model.ts";
+import type { IssueKey, PrKey } from "./model.ts";
 
 const TAU = Math.PI * 2;
 
@@ -102,6 +102,8 @@ export interface Layout {
   focus: string[];
   /** Horizon repos, in placement order (nearest Focus first). */
   horizon: string[];
+  /** Free places for black holes around each Galaxy, best first, as offsets from its centre. */
+  holes: Map<string, { dx: number; dy: number }[]>;
   /** World box the default camera fit frames: Focus when there is a Horizon (null: fit every Galaxy). */
   frame: { x0: number; y0: number; x1: number; y1: number } | null;
 }
@@ -115,7 +117,7 @@ const GALAXY_GAP = 70;
  * and the Horizon is packed around them at full size.
  */
 export function layoutUniverse(input: LayoutInput, opts: LayoutOptions): Layout {
-  const out: Layout = { galaxies: new Map(), suns: new Map(), planets: new Map(), loose: new Map(), focus: [], horizon: [], frame: null };
+  const out: Layout = { galaxies: new Map(), suns: new Map(), planets: new Map(), loose: new Map(), focus: [], horizon: [], holes: new Map(), frame: null };
 
   for (const s of input.suns) {
     const keys = new Set(s.planets.map((p) => p.key));
@@ -238,12 +240,13 @@ export function layoutUniverse(input: LayoutInput, opts: LayoutOptions): Layout 
   });
   spreadRow(list);
   out.focus = list.map((g) => g.repo);
-  if (!many) return out;
+  if (!many) { placeHoles(out, input); return out; }
 
   // Horizon: config order, repos with nothing open at the end, each at full size around Focus.
   const rest = input.repos.filter((r) => !inFocus.has(r));
   const horizon = [...rest.filter((r) => (input.openCount[r] ?? 0) > 0), ...rest.filter((r) => !(input.openCount[r] ?? 0))];
   placeHorizon(out, list, horizon);
+  placeHoles(out, input);
   return out;
 }
 
@@ -274,9 +277,9 @@ function spreadRow(row: GalaxyPlace[]) {
 }
 
 interface Footprint { x: number; y: number; r: number }
-/** A circle around the box of a Galaxy's disc and the label above it, centred on the disc. */
+/** A circle around the box of a Galaxy's disc and the label above it, and its black holes, centred on the disc. */
 export function footprint(g: GalaxyPlace): Footprint {
-  return { x: g.x, y: g.y, r: Math.hypot(Math.max(g.R, focusLabelPx(g.repo) / 2), g.R + LABEL_H) };
+  return { x: g.x, y: g.y, r: Math.max(g.R + HOLE_ROOM, Math.hypot(Math.max(g.R, focusLabelPx(g.repo) / 2), g.R + LABEL_H)) };
 }
 /** Clear space between two footprints, in world px. */
 export const HORIZON_GAP = 40;
@@ -316,13 +319,114 @@ function placeHorizon(out: Layout, focus: GalaxyPlace[], horizon: string[]) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const g of focus) {
     const lw = focusLabelPx(g.repo) / 2;
-    x0 = Math.min(x0, g.x - Math.max(g.R, lw)); x1 = Math.max(x1, g.x + Math.max(g.R, lw));
+    // Black holes prefer the sides, so the frame leaves them room there.
+    const half = Math.max(g.R + HOLE_ROOM, lw);
+    x0 = Math.min(x0, g.x - half); x1 = Math.max(x1, g.x + half);
     y0 = Math.min(y0, g.y - g.R - LABEL_H); y1 = Math.max(y1, g.y + g.R);
   }
   out.frame = isFinite(x0) ? { x0, y0, x1, y1 } : null;
 }
 
+/** Largest radius of a black hole's dark centre, in world px. */
+export const HOLE_R = 14;
+/** How far its disc reaches, in world px. */
+export const HOLE_REACH = HOLE_R * 3.4;
+const HOLE_GAP = 6;
+/** What a black hole takes beyond its Galaxy's disc, in world px. */
+export const HOLE_ROOM = HOLE_GAP + HOLE_REACH * 2;
+const HOLE_ANGLES = 72;
+/** Closer than this to another Galaxy, a black hole starts to look like that one's. */
+const HOLE_APART = 200;
+/** How strongly a line between Galaxies bends, as a share of its length. */
+export const FOREIGN_BEND = 0.16;
+
+/**
+ * Where black holes may sit: just outside their Galaxy's disc, clear of every other Galaxy, every
+ * Galaxy label and each other. Best are the sides (the frame has room there), away from other
+ * Galaxies and off the lines between them. One spot per Galaxy per turn, so none takes a neighbour's only one.
+ */
+function placeHoles(out: Layout, input: LayoutInput) {
+  const gals = [...out.galaxies.values()];
+  const lines = foreignLines(out, input);
+  const spots = gals.map((g) => {
+    const dist = g.R + HOLE_GAP + HOLE_REACH;
+    const all = Array.from({ length: HOLE_ANGLES }, (_, i) => {
+      const a = (i / HOLE_ANGLES) * TAU;
+      const x = g.x + Math.cos(a) * dist, y = g.y + Math.sin(a) * dist;
+      let room = Infinity, next = Infinity;
+      for (const o of gals) {
+        if (o !== g) next = Math.min(next, Math.hypot(o.x - x, o.y - y) - o.R);
+        // The label above a disc, as a box.
+        const lw = focusLabelPx(o.repo) / 2, top = o.y - o.R - LABEL_H;
+        room = Math.min(room, Math.hypot(Math.max(0, Math.abs(x - o.x) - lw), Math.max(0, top - y, y - top - LABEL_H)));
+      }
+      room = Math.min(room, next);
+      const crossed = lines.some((p) => Math.hypot(p.x - x, p.y - y) < HOLE_REACH);
+      return { x, y, room, cost: Math.abs(Math.sin(a)) + (crossed ? 0.5 : 0) + Math.max(0, 1 - next / HOLE_APART) };
+    });
+    const free = all.filter((s) => s.room >= HOLE_REACH).sort((a, b) => a.cost - b.cost);
+    // Always somewhere: the roomiest spot when none is quite free.
+    return { g, free: free.length ? free : all.sort((a, b) => b.room - a.room).slice(0, 1) };
+  });
+  const taken: { x: number; y: number }[] = [];
+  for (let more = true; more;) {
+    more = false;
+    for (const { g, free } of spots) {
+      const list = out.holes.get(g.repo) ?? [];
+      out.holes.set(g.repo, list);
+      const s = free.find((c) => taken.every((t) => Math.hypot(t.x - c.x, t.y - c.y) >= HOLE_REACH * 2)) ?? (list.length ? undefined : free[0]);
+      if (!s) continue;
+      taken.push(s);
+      list.push({ dx: s.x - g.x, dy: s.y - g.y });
+      more = true;
+    }
+  }
+}
+
+/** Points along the lines from issues to their Suns in other Galaxies, as the Scene draws them. */
+function foreignLines(out: Layout, input: LayoutInput): { x: number; y: number }[] {
+  return input.foreign.flatMap((f) => {
+    const s = out.suns.get(f.sun), from = out.galaxies.get(f.repo), at = out.loose.get(f.key);
+    const to = out.galaxies.get(input.suns.find((x) => x.key === f.sun)?.repo ?? "");
+    if (!s || !from || !at || !to) return [];
+    const a = { x: from.x + at.dx, y: from.y + at.dy }, b = { x: to.x + s.dx, y: to.y + s.dy };
+    const off = foreignBend(f.key), mx = (a.x + b.x) / 2 - (b.y - a.y) * off, my = (a.y + b.y) / 2 + (b.x - a.x) * off;
+    const steps = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 40));
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const u = i / steps, v = 1 - u;
+      return { x: v * v * a.x + 2 * v * u * mx + u * u * b.x, y: v * v * a.y + 2 * v * u * my + u * u * b.y };
+    });
+  });
+}
+
+/** The bend of an issue's line to a Sun in another Galaxy: half of them bow each way. */
+export function foreignBend(key: IssueKey): number {
+  return (hash01(key) < 0.5 ? -1 : 1) * FOREIGN_BEND;
+}
+
 /** Galaxies in screen order, left to right. */
 export function galaxyOrder(l: Layout): string[] {
   return [...l.galaxies.values()].sort((a, b) => a.x - b.x).map((g) => g.repo);
+}
+
+/**
+ * Which spot around its Galaxy each pull request's black hole takes. One that has a spot keeps it; new
+ * ones take the first free one; with none left they share the last. Empty when there are no spots.
+ */
+export function assignHoles(held: ReadonlyMap<PrKey, number>, prs: readonly PrKey[], spots: number): Map<PrKey, number> {
+  const out = new Map<PrKey, number>();
+  if (!spots) return out;
+  for (const pr of prs) {
+    const at = held.get(pr);
+    if (at !== undefined && at < spots) out.set(pr, at);
+  }
+  const taken = new Set(out.values());
+  for (const pr of prs) {
+    if (out.has(pr)) continue;
+    let at = 0;
+    while (at < spots - 1 && taken.has(at)) at++;
+    out.set(pr, at);
+    taken.add(at);
+  }
+  return out;
 }

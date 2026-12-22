@@ -44,6 +44,16 @@ describe("Poller", () => {
     expect(Object.keys(s.universe.issues)).toEqual(["acme/web#1", "globex/core#1"]);
   });
 
+  it("hands the pipeline reader the open pull requests of each repo's last good reply, with its token", async () => {
+    const pr = { number: 1, title: "t", url: "u", isDraft: false, createdAt: "2026-11-20T10:00:00Z", headRefName: "feat" };
+    const good: FetchResult = { ok: true, reply: { nameWithOwner: "acme/web", issues: [], prs: [pr] }, rate: null };
+    const { p } = setup([tok("acme/web"), { kind: "none", repo: "a/b", hint: "GITHUB_TOKEN" }], { "acme/web": [good, { ok: false, code: "network", message: "x", rate: null }] });
+    expect(p.openPullRequests()).toEqual([]);
+    await p.pollOnce();
+    await p.pollOnce();
+    expect(p.openPullRequests()).toEqual([{ repo: "acme/web", token: "t", prs: [pr] }]);
+  });
+
   it("starts loading, then builds the snapshot from the replies", async () => {
     const { p } = setup([tok("acme/web")], { "acme/web": [ok("acme/web", [1, 2])] });
     expect(p.snapshot().status).toEqual({ state: "loading" });

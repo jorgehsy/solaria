@@ -4,6 +4,11 @@ All notable changes to Solaria. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Added
+
+- Black holes: an open pull request with checks running or waiting shows a small black hole just outside its repo's Galaxy, blue and swallowing dust, without covering anything. It shrinks away when everything passes. A failed one turns orange with two jets and stays 30 minutes, even if the pull request is merged or closed meanwhile. Hover or tap it to see the stages, how long it has taken, how long it usually takes and the failed step; an issue's hover card lists the pipelines of the pull requests that close it. Updated every few seconds, with any runner GitHub Actions uses. The token needs Actions read for it; without it everything else works as before.
+- Demo panel (key D): Pipeline and Failed pipeline buttons run a simulated pipeline on an open pull request, in the demo Universe or on your own data. A failed one stays 30 minutes, like a real one.
+
 ## [1.0.0] - 2026-11-28
 
 ### Added

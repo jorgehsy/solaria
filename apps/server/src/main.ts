@@ -2,9 +2,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
 import { ConfigError } from "./config/config.ts";
+import { fetchJobs, fetchRuns } from "./github/actions.ts";
 import { DEFAULT_API_URL, fetchRepo } from "./github/client.ts";
 import { suggestRepo } from "./github/suggest.ts";
-import { Poller } from "./live/poller.ts";
+import { PipelineReader } from "./live/pipelines.ts";
+import { FAST_MS, Poller } from "./live/poller.ts";
 import { startup } from "./startup.ts";
 import type { Startup } from "./startup.ts";
 
@@ -46,7 +48,13 @@ if (setup.mode === "live") {
     suggest: (repo, token) => suggestRepo(repo, token, { apiUrl }), fastMs,
   });
   poller.start();
-  app = createApp({ snapshot: () => poller.snapshot(), feed: poller, history: () => poller.history(), webDist });
+  const pipelines = new PipelineReader({
+    source: poller,
+    fetchRuns: (repo, token, previous) => fetchRuns(repo, token, { apiUrl, previous }),
+    fetchJobs: (repo, runId, token, previous) => fetchJobs(repo, runId, token, { apiUrl, previous }),
+    scale: fastMs ? fastMs / FAST_MS : 1,
+  });
+  app = createApp({ snapshot: () => poller.snapshot(), feed: poller, history: () => poller.history(), pipelines, webDist });
 } else {
   app = createApp({ snapshot: () => ({ mode: "demo" }), webDist });
 }

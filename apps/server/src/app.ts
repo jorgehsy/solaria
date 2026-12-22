@@ -1,13 +1,20 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { SSE_FRESH, SSE_SNAPSHOT } from "@solaria/contract";
-import type { History, ServerSnapshot, UniverseData } from "@solaria/contract";
+import { SSE_FRESH, SSE_PIPELINES, SSE_SNAPSHOT } from "@solaria/contract";
+import type { History, Pipeline, Pipelines, ServerSnapshot, UniverseData } from "@solaria/contract";
 
 /** What the live stream needs from the poller. */
 export interface LiveFeed {
   subscribe(fn: (e: { kind: "snapshot"; snapshot: ServerSnapshot } | { kind: "fresh"; checkedAt: number; pollMs: number }) => void): () => void;
   /** A browser connected; returns the function to call when it leaves. */
+  addWatcher(): () => void;
+}
+
+/** What the live stream needs from the pipeline reader. */
+export interface PipelineFeed {
+  current(): Pipeline[];
+  subscribe(fn: (pipelines: Pipeline[]) => void): () => void;
   addWatcher(): () => void;
 }
 
@@ -18,6 +25,8 @@ export interface AppOptions {
   feed?: LiveFeed;
   /** Live mode: the Universes that changed in the last 3 hours, oldest first (the timeline after a reload). */
   history?: () => UniverseData[];
+  /** Live mode: the pipeline reader (ADR 0007). Demo mode has none. */
+  pipelines?: PipelineFeed;
   /** The built web app to serve, if any (`pnpm start`). In `pnpm dev` Vite serves it instead. */
   webDist?: string;
   /** SSE keep-alive comment interval. */
@@ -32,6 +41,11 @@ export function createApp(opts: AppOptions): express.Express {
   });
   app.get("/api/history", (_req, res) => {
     const body: History = { universes: opts.history?.() ?? [] };
+    res.json(body);
+  });
+
+  app.get("/api/pipelines", (_req, res) => {
+    const body: Pipelines = { pipelines: opts.pipelines?.current() ?? [] };
     res.json(body);
   });
 
@@ -51,11 +65,18 @@ export function createApp(opts: AppOptions): express.Express {
       else send(SSE_FRESH, { checkedAt: e.checkedAt, pollMs: e.pollMs });
     });
     const leave = opts.feed?.addWatcher();
+    // Pipelines change faster than the snapshot, so they travel in their own event (ADR 0007).
+    const sendPipelines = (pipelines: Pipeline[]) => send(SSE_PIPELINES, { pipelines } satisfies Pipelines);
+    if (opts.pipelines) sendPipelines(opts.pipelines.current());
+    const unsubscribePipelines = opts.pipelines?.subscribe(sendPipelines);
+    const leavePipelines = opts.pipelines?.addWatcher();
     const beat = setInterval(() => res.write(": keep-alive\n\n"), opts.heartbeatMs ?? 25_000);
     req.on("close", () => {
       clearInterval(beat);
       unsubscribe?.();
       leave?.();
+      unsubscribePipelines?.();
+      leavePipelines?.();
     });
   });
 

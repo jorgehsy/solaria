@@ -10,9 +10,13 @@ const BUTTONS: { id: DemoEventKind; color: string }[] = [
   { id: "supernova", color: "--sky" },
   { id: "fade", color: "--ink-faint" },
 ];
+const PIPELINES = [
+  { id: "pipeline", color: "--sky", fails: false },
+  { id: "pipelineFail", color: "--orange", fails: true },
+] as const;
 
-/** Key D. One button per event (no Close button). Shown even when live data works. */
-export function DemoPanel({ live, onEvent }: { live: boolean; onEvent: (k: DemoEventKind) => void }) {
+/** Key D. One button per event (no Close button), then the simulated pipelines. Shown even when live data works. */
+export function DemoPanel({ live, onEvent, onPipeline }: { live: boolean; onEvent: (k: DemoEventKind) => void; onPipeline: (fails: boolean) => void }) {
   return (
     <section className="demo in" id="demo" aria-labelledby="demoTitle" data-chrome>
       <div className="demo-head">
@@ -23,6 +27,12 @@ export function DemoPanel({ live, onEvent }: { live: boolean; onEvent: (k: DemoE
       <div className="demo-grid">
         {BUTTONS.map((b) => (
           <button key={b.id} type="button" data-ev={b.id} title={S.demo[b.id].hint} onClick={() => onEvent(b.id)}>
+            <span className="pip" style={{ color: `var(${b.color})` }} aria-hidden="true" />
+            <span>{S.demo[b.id].label}</span>
+          </button>
+        ))}
+        {PIPELINES.map((b) => (
+          <button key={b.id} type="button" data-ev={b.id} title={S.demo[b.id].hint} onClick={() => onPipeline(b.fails)}>
             <span className="pip" style={{ color: `var(${b.color})` }} aria-hidden="true" />
             <span>{S.demo[b.id].label}</span>
           </button>
